@@ -94,6 +94,14 @@ void CircularRecorder::TrimOldJumps(u32 currentTick)
 void KZRecordingService::WriteCircularBufferToFileAsync(f32 duration, const char *cheaterReason, KZPlayer *saver, DiskWriteSuccessCallback onSuccess,
 														WriteFailureCallback onFailure)
 {
+	if (!this->circularRecording || !this->circularRecording->tickData->GetReadAvailable() || !this->player->GetPlayerPawn())
+	{
+		if (onFailure)
+		{
+			onFailure("No recorded ticks");
+		}
+		return;
+	}
 	std::unique_ptr<Recorder> recorder;
 	if (strlen(cheaterReason) > 0)
 	{
@@ -102,6 +110,15 @@ void KZRecordingService::WriteCircularBufferToFileAsync(f32 duration, const char
 	else
 	{
 		recorder = std::make_unique<ManualRecorder>(this->player, duration, saver);
+	}
+
+	if (recorder->totalTicksRecorded == 0)
+	{
+		if (onFailure)
+		{
+			onFailure("No recorded ticks");
+		}
+		return;
 	}
 
 	// Copy weapons before queuing to another thread

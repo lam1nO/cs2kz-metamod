@@ -468,7 +468,7 @@ static_function bool ReadSubtickSection(const char *&cursor, const char *end, st
 	{
 		char *tempBuf = new char[subtickHeader.uncompressedSize];
 		success = Decompress(cursor, subtickHeader.compressedSize, tempBuf, subtickHeader.uncompressedSize);
-		if (success)
+		if (success && subtickHeader.elementCount > 0)
 		{
 			size_t oldEntrySize = subtickHeader.uncompressedSize / subtickHeader.elementCount;
 			outSubtickData.resize(subtickHeader.elementCount);

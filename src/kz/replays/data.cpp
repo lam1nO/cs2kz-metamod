@@ -449,6 +449,11 @@ namespace KZ::replaysystem::data
 		{
 			return result;
 		}
+		// Playback reads the first tick immediately and indexes subticks by the same playhead.
+		if (tickDataVec.empty() || subtickDataVec.size() < tickDataVec.size())
+		{
+			return result;
+		}
 
 		result.tickCount = tickDataVec.size();
 		tickDataVec.shrink_to_fit();
@@ -479,7 +484,6 @@ namespace KZ::replaysystem::data
 		}
 
 		result.weaponTableSize = weaponTableVec.size();
-		assert(result.weaponTableSize > 0);
 		result.weaponIndices = new i32[result.weaponTableSize];
 		result.weapons = new EconInfo[result.weaponTableSize];
 		for (size_t i = 0; i < weaponTableVec.size(); i++)

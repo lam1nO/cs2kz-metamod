@@ -1,5 +1,6 @@
 #include "cs2kz.h"
 #include "kz_recording.h"
+#include "manual_replay.h"
 #include "utils/async_file_io.h"
 #include "kz/timer/kz_timer.h"
 #include "kz/timer/submission.h"
@@ -8,6 +9,7 @@
 #include "kz/replays/menu.h"
 #include "kz/language/kz_language.h"
 #include "kz/spec/kz_spec.h"
+#include "kz/invisible/kz_invisible.h"
 #include "kz/prac/kz_prac.h"
 #include "kz/option/kz_option.h"
 #include "utils/simplecmds.h"
@@ -640,18 +642,46 @@ void KZRecordingService::CopyWeaponsToRecorder(Recorder *recorder)
 	}
 }
 
+static_function KZPlayer *FindManualReplayTarget(KZPlayer *viewer, const char *name)
+{
+	KZPlayer *target = nullptr;
+	for (int slot = 0; slot <= MAXPLAYERS; ++slot)
+	{
+		auto *candidate = g_pKZPlayerManager->ToPlayer(slot);
+		if (!candidate || !candidate->IsConnected() || !candidate->IsAlive() || KZInvisibleService::ShouldHideFrom(candidate, viewer)
+			|| !KZ_STREQI(candidate->GetName(), name))
+		{
+			continue;
+		}
+		if (target)
+		{
+			return nullptr;
+		}
+		target = candidate;
+	}
+	return target;
+}
+
 SCMD(kz_rpsave, SCFL_REPLAY)
 {
 	KZPlayer *player = g_pKZPlayerManager->ToPlayer(controller);
-	if (!g_pFullFileSystem || !player)
+	if (!g_pFullFileSystem || !player || !player->GetClient())
 	{
 		return true;
 	}
 
-	f32 duration = args->ArgC() > 1 ? utils::StringToFloat(args->Arg(1)) : 120.0f;
+	constexpr double maxDuration = 120.0;
+	const int argc = args->ArgC();
+	const auto duration = argc > 1 ? KZ::recording::ParseManualReplayDuration(args->Arg(argc - 1), ENGINE_FIXED_TICK_RATE)
+								  : std::optional<double>(maxDuration);
 	KZPlayer *target = player->IsAlive() ? player : player->specService->GetSpectatedPlayer();
-	if (!target)
+	if (argc == 3)
 	{
+		target = FindManualReplayTarget(player, args->Arg(1));
+	}
+	if (argc > 3 || !duration || !target || KZInvisibleService::ShouldHideFrom(target, player))
+	{
+		player->languageService->PrintChat(true, false, "Replay - Manual Replay Failed");
 		return true;
 	}
 
@@ -659,7 +689,7 @@ SCMD(kz_rpsave, SCFL_REPLAY)
 	CPlayerUserId userID = player->GetClient()->GetUserID();
 
 	target->recordingService->WriteCircularBufferToFileAsync(
-		duration, "", player,
+		static_cast<f32>(std::min(*duration, maxDuration)), "", player,
 		// Success callback
 		[userID](const UUID_t &uuid, f32 replayDuration)
 		{

@@ -1,4 +1,5 @@
 #include "kz_recording.h"
+#include "manual_replay.h"
 #include "utils/simplecmds.h"
 #include "kz/timer/kz_timer.h"
 #include "filesystem.h"
@@ -114,13 +115,15 @@ Recorder::Recorder(KZPlayer *player, f32 numSeconds, ReplayType type, bool copyT
 	i32 earliestStyleEventIndex = -1;
 	i32 earliestCheckpointEventIndex = -1;
 
-	if (circular->tickData->GetReadAvailable() == 0)
+	const auto available = circular->tickData->GetReadAvailable();
+	const auto numTickData = KZ::recording::CountReplayTicks(numSeconds, available, ENGINE_FIXED_TICK_RATE);
+	if (numTickData == 0)
 	{
 		return;
 	}
-	i32 numTickData = MIN(circular->tickData->GetReadAvailable(), (i32)(numSeconds * ENGINE_FIXED_TICK_RATE));
-	u32 earliestTick = circular->tickData->PeekSingle(circular->tickData->GetReadAvailable() - numTickData)->serverTick;
-	for (i32 i = circular->tickData->GetReadAvailable() - numTickData; i < circular->tickData->GetReadAvailable(); i++)
+	const auto firstTick = available - numTickData;
+	u32 earliestTick = circular->tickData->PeekSingle(firstTick)->serverTick;
+	for (auto i = firstTick; i < available; i++)
 	{
 		TickData *tickData = circular->tickData->PeekSingle(i);
 		if (!tickData)
