@@ -1785,6 +1785,7 @@ void EntListener::OnEntitySpawned(CEntityInstance *pEntity)
 void EntListener::OnEntityDeleted(CEntityInstance *pEntity)
 {
 	auto *entity = static_cast<CBaseEntity *>(pEntity);
+	KZ::mapapi::ForgetContextTriggerEntity(entity->GetRefEHandle());
 	if (KZTriggerService::IsValidTrigger(entity))
 	{
 		hooks::RemoveEntityHooks(entity);

@@ -39,6 +39,7 @@
 // std::string/std::optional — тело и разбор ответа api в `!tier`.
 #include <optional>
 #include <string>
+#include <unordered_map>
 
 #include "tier0/memdbgon.h"
 
@@ -93,6 +94,8 @@ static_global struct
 } g_mappingApi;
 
 static_global CTimer<> *g_errorTimer;
+static_global std::unordered_map<int, std::string> g_contextFilters;
+static_global std::unordered_map<int, std::vector<std::string>> g_endTouchContextWrites;
 static_global const char *g_triggerNames[] = {"Disabled",   "Modifier",   "Reset Checkpoints", "Single Bhop Reset", "Antibhop",
 											  "Start zone", "End zone",   "Split zone",        "Checkpoint zone",   "Stage zone",
 											  "Teleport",   "Multi bhop", "Single bhop",       "Sequential bhop"};
@@ -593,6 +596,8 @@ static_function void Mapi_OnInfoTeleportDestinationSpawn(const EntitySpawnInfo_t
 void KZ::mapapi::Init()
 {
 	g_mappingApi = {};
+	g_contextFilters.clear();
+	g_endTouchContextWrites.clear();
 
 	g_errorTimer = g_errorTimer ? g_errorTimer : StartTimer(Mapi_PrintErrors, true);
 }
@@ -662,6 +667,74 @@ void KZ::mapapi::OnCreateLoadingSpawnGroupHook(const CUtlVector<const CEntityKey
 	}
 }
 
+static void Mapi_RegisterContextIO(const EntitySpawnInfo_t &info, const char *classname)
+{
+	const auto *keys = info.m_pKeyValues;
+	const int handle = info.m_pEntity->GetRefEHandle().ToInt();
+	if (KZ_STREQI(classname, "filter_activator_context"))
+	{
+		const char *context = keys->GetString("ResponseContext", "");
+		if (context && context[0] && !keys->GetBool("Negated"))
+		{
+			g_contextFilters.insert_or_assign(handle, context);
+		}
+		return;
+	}
+	if (!KZ_STREQILEN(classname, "trigger_", 8))
+	{
+		return;
+	}
+
+	// The SDK only exposes a mutable connection accessor. The spawn descriptors are read-only here.
+	auto *connections = const_cast<CEntityKeyValues *>(keys);
+	for (int i = 0; i < connections->GetNumConnectionDescs(); ++i)
+	{
+		const auto &output = *connections->GetConnectionDesc(i);
+		const bool targetsPlayer = output.m_eTargetType == ENTITY_IO_TARGET_SPECIAL_ACTIVATOR
+			|| (output.m_pszTargetName && KZ_STREQI(output.m_pszTargetName, "!activator"));
+		if (!targetsPlayer || !output.m_pszOutputName || !KZ_STREQI(output.m_pszOutputName, "OnEndTouch")
+			|| !output.m_pszInputName || !KZ_STREQI(output.m_pszInputName, "AddContext") || !output.m_pszOverrideParam)
+		{
+			continue;
+		}
+
+		const std::string_view parameter(output.m_pszOverrideParam);
+		const auto separator = parameter.find(':');
+		if (separator != 0 && separator != std::string_view::npos)
+		{
+			g_endTouchContextWrites[handle].emplace_back(parameter.substr(0, separator));
+		}
+	}
+}
+
+void KZ::mapapi::ForgetContextTriggerEntity(CEntityHandle handle)
+{
+	g_contextFilters.erase(handle.ToInt());
+	g_endTouchContextWrites.erase(handle.ToInt());
+}
+
+const std::vector<std::string> *KZ::mapapi::GetEndTouchContextWrites(CEntityHandle handle)
+{
+	const auto match = g_endTouchContextWrites.find(handle.ToInt());
+	return match == g_endTouchContextWrites.end() ? nullptr : &match->second;
+}
+
+std::string_view KZ::mapapi::GetTeleportFilterContext(CBaseTrigger *trigger)
+{
+	CEntityHandle filter = trigger->m_hFilter();
+	if (!filter.IsValid())
+	{
+		const char *name = trigger->m_iFilterName().String();
+		if (!name || !name[0])
+		{
+			return {};
+		}
+		filter = GameEntitySystem()->FindFirstEntityHandleByName(name);
+	}
+	const auto match = g_contextFilters.find(filter.ToInt());
+	return match == g_contextFilters.end() ? std::string_view() : std::string_view(match->second);
+}
+
 void KZ::mapapi::OnSpawn(int count, const EntitySpawnInfo_t *info)
 {
 	if (!info || g_mappingApi.fatalFailure)
@@ -705,6 +778,7 @@ void KZ::mapapi::OnSpawn(int count, const EntitySpawnInfo_t *info)
 			continue;
 		}
 		const char *classname = info[i].m_pEntity->GetClassname();
+		Mapi_RegisterContextIO(info[i], classname);
 		if (KZ_STREQI(classname, "trigger_multiple"))
 		{
 			Mapi_OnTriggerMultipleSpawn(&info[i]);

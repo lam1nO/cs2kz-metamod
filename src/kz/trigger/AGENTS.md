@@ -1,3 +1,3 @@
 # KZ Mapping API triggers
 
-For recurring anti-resurf reports, check the active server build, the Workshop entity pairs and their collision geometry before expanding the entry-filter rule. Keep the rule scoped to verified teleport IDs and preserve dynamic filtering for modifiers and unrelated teleports. Verify entry without the context, a context change during the same touch, and re-entry with the context. Distinguish geometry and host tests from an in-game reproduction.
+Derive anti-resurf behavior from the map's context filter and actual trigger exit. Match a trigger's `OnEndTouch → AddContext !activator` to an existing teleport contact that reads the same key. Keep the decision per contact and preserve in-volume activation by other outputs, including the `kz_shift` world switch. Test a neighboring writer, a different context, a dynamic switch, and entry again with the context. Distinguish host and Workshop checks from a live CS2 pass.

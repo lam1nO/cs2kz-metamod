@@ -10,6 +10,8 @@
 #include "utils/utils.h"
 #include "sdk/navphysicsinterface.h"
 
+#include <algorithm>
+
 void KZTriggerService::Reset()
 {
 	this->triggerTrackers.RemoveAll();
@@ -467,6 +469,39 @@ void KZTriggerService::Touch(CBaseTrigger *trigger, bool silent)
 	}
 }
 
+void KZTriggerService::BlockLateTeleportContextOnExit(CBaseTrigger *trigger, CCSPlayerPawn *pawn)
+{
+	const auto *writes = KZ::mapapi::GetEndTouchContextWrites(trigger->GetRefEHandle());
+	if (!writes || !trigger->PassesTriggerFilters(pawn))
+	{
+		return;
+	}
+
+	// The engine may queue AddContext. Mark the existing contacts before it fires the output.
+	FOR_EACH_VEC(this->triggerTrackers, i)
+	{
+		auto &tracker = this->triggerTrackers[i];
+		if (!tracker.startedTouch || !tracker.kzTrigger || tracker.kzTrigger->type != KZTRIGGER_TELEPORT
+			|| tracker.filterPassedOnEntry || tracker.mappingApiStartedTouch || tracker.lateContextBlocked)
+		{
+			continue;
+		}
+
+		auto *teleport = dynamic_cast<CBaseTrigger *>(GameEntitySystem()->GetEntityInstance(tracker.triggerHandle));
+		if (!teleport)
+		{
+			continue;
+		}
+		const auto context = KZ::mapapi::GetTeleportFilterContext(teleport);
+		if (!context.empty() && std::find(writes->begin(), writes->end(), context) != writes->end() && !teleport->PassesTriggerFilters(pawn))
+		{
+			tracker.lateContextBlocked = true;
+			KZ_LOG_DEBUG(LogChannel::Trigger, "mapping_api_wait_for_reentry slot=%d hammer_id=%d context=%.*s\n",
+						 this->player->GetPlayerSlot().Get(), tracker.kzTrigger->hammerId, static_cast<int>(context.size()), context.data());
+		}
+	}
+}
+
 void KZTriggerService::EndTouch(CBaseTrigger *trigger)
 {
 	// Can't touch nothing.
@@ -495,6 +530,7 @@ void KZTriggerService::EndTouch(CBaseTrigger *trigger)
 			this->Touch(trigger);
 		}
 		this->UpdatePreTouchData();
+		this->BlockLateTeleportContextOnExit(trigger, pawn);
 		hooks::CallOriginalEndTouch(trigger, pawn);
 		hooks::CallOriginalEndTouch(pawn, trigger);
 		this->UpdatePlayerPostTouch();

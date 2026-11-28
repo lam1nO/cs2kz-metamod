@@ -1,5 +1,7 @@
 
 #pragma once
+#include <string>
+#include <string_view>
 #include <vector>
 
 #define KZ_MAPPING_INTERFACE "KZMappingInterface"
@@ -222,6 +224,9 @@ namespace KZ::mapapi
 	void Init();
 	void OnCreateLoadingSpawnGroupHook(const CUtlVector<const CEntityKeyValues *> *pKeyValues);
 	void OnSpawn(int count, const EntitySpawnInfo_t *info);
+	void ForgetContextTriggerEntity(CEntityHandle handle);
+	const std::vector<std::string> *GetEndTouchContextWrites(CEntityHandle handle);
+	std::string_view GetTeleportFilterContext(CBaseTrigger *trigger);
 	void OnRoundPreStart();
 	void OnRoundStart();
 

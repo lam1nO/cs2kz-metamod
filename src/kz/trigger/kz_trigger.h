@@ -46,6 +46,7 @@ public:
 		// This is false when the player entered the trigger without the correct filter active.
 		bool mappingApiStartedTouch {};
 		bool filterPassedOnEntry {};
+		bool lateContextBlocked {};
 
 		// Server time
 		f32 startTouchTime {};
@@ -207,6 +208,7 @@ public:
 	void StartTouch(CBaseTrigger *trigger);
 	void Touch(CBaseTrigger *trigger, bool silent = false);
 	void EndTouch(CBaseTrigger *trigger);
+	void BlockLateTeleportContextOnExit(CBaseTrigger *trigger, CCSPlayerPawn *pawn);
 
 	void UpdatePreTouchData();
 	void UpdatePlayerPostTouch();

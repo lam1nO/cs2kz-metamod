@@ -49,26 +49,6 @@ bool KZTriggerService::OnTriggerEndTouchPre(CBaseTrigger *trigger, TriggerTouchT
 }
 
 // Mapping API stuff.
-static bool RequiresTeleportFilterOnEntry(const KzTrigger &trigger)
-{
-	if (trigger.type != KZTRIGGER_TELEPORT)
-	{
-		return false;
-	}
-
-	// A nearby trigger can set the anti-resurf context while the player is still inside these teleports.
-	const auto mapName = g_pKZUtils->GetCurrentMapName();
-	if (KZ_STREQI(mapName.Get(), "kz_slide_arid"))
-	{
-		return trigger.hammerId == 903 || trigger.hammerId == 914 || trigger.hammerId == 918;
-	}
-	if (KZ_STREQI(mapName.Get(), "kz_monstrosity"))
-	{
-		return trigger.hammerId == 632 || trigger.hammerId == 638 || trigger.hammerId == 654 || trigger.hammerId == 662;
-	}
-	return false;
-}
-
 void KZTriggerService::OnTriggerStartTouchPost(CBaseTrigger *trigger, TriggerTouchTracker &tracker)
 {
 	if (!tracker.kzTrigger)
@@ -90,7 +70,7 @@ void KZTriggerService::OnTriggerTouchPost(CBaseTrigger *trigger, TriggerTouchTra
 	{
 		return;
 	}
-	if (!tracker.filterPassedOnEntry && RequiresTeleportFilterOnEntry(*tracker.kzTrigger))
+	if (tracker.lateContextBlocked)
 	{
 		return;
 	}
