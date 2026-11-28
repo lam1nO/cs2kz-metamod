@@ -667,6 +667,23 @@ void KZ::mapapi::OnCreateLoadingSpawnGroupHook(const CUtlVector<const CEntityKey
 	}
 }
 
+static std::string_view Mapi_GetEndTouchContext(const EntityIOConnectionDescFat_t &output)
+{
+	const bool targetsPlayer = output.m_eTargetType == ENTITY_IO_TARGET_SPECIAL_ACTIVATOR
+		|| (output.m_pszTargetName && KZ_STREQI(output.m_pszTargetName, "!activator"));
+	// A scheduled or exhausted one-shot output is not evidence of a mark on this exit.
+	if (!targetsPlayer || output.m_flDelay != 0.0f || output.m_nTimesToFire != -1 || !output.m_pszOutputName
+		|| !KZ_STREQI(output.m_pszOutputName, "OnEndTouch") || !output.m_pszInputName || !KZ_STREQI(output.m_pszInputName, "AddContext")
+		|| !output.m_pszOverrideParam)
+	{
+		return {};
+	}
+
+	const std::string_view parameter(output.m_pszOverrideParam);
+	const auto separator = parameter.find(':');
+	return separator == std::string_view::npos ? std::string_view() : parameter.substr(0, separator);
+}
+
 static void Mapi_RegisterContextIO(const EntitySpawnInfo_t &info, const char *classname)
 {
 	const auto *keys = info.m_pKeyValues;
@@ -689,20 +706,10 @@ static void Mapi_RegisterContextIO(const EntitySpawnInfo_t &info, const char *cl
 	auto *connections = const_cast<CEntityKeyValues *>(keys);
 	for (int i = 0; i < connections->GetNumConnectionDescs(); ++i)
 	{
-		const auto &output = *connections->GetConnectionDesc(i);
-		const bool targetsPlayer = output.m_eTargetType == ENTITY_IO_TARGET_SPECIAL_ACTIVATOR
-			|| (output.m_pszTargetName && KZ_STREQI(output.m_pszTargetName, "!activator"));
-		if (!targetsPlayer || !output.m_pszOutputName || !KZ_STREQI(output.m_pszOutputName, "OnEndTouch")
-			|| !output.m_pszInputName || !KZ_STREQI(output.m_pszInputName, "AddContext") || !output.m_pszOverrideParam)
+		const auto context = Mapi_GetEndTouchContext(*connections->GetConnectionDesc(i));
+		if (!context.empty())
 		{
-			continue;
-		}
-
-		const std::string_view parameter(output.m_pszOverrideParam);
-		const auto separator = parameter.find(':');
-		if (separator != 0 && separator != std::string_view::npos)
-		{
-			g_endTouchContextWrites[handle].emplace_back(parameter.substr(0, separator));
+			g_endTouchContextWrites[handle].emplace_back(context);
 		}
 	}
 }

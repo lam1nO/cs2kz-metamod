@@ -164,9 +164,18 @@ static KHook::Virtual<CBaseEntity, void, CBaseEntity *> touchHook(TouchPre, Touc
 static KHook::Return<void> EndTouchPre(CBaseEntity *pThis, CBaseEntity *pOther)
 {
 	VPROF_BUDGET(__func__, "CS2KZ");
-	if (KZTriggerService::IsManagedByTriggerService(pThis, pOther) && !g_KZPlugin.simulatingPhysics)
+	if (!KZTriggerService::IsManagedByTriggerService(pThis, pOther))
+	{
+		return {KHook::Action::Ignore};
+	}
+	if (!g_KZPlugin.simulatingPhysics)
 	{
 		return {KHook::Action::Supersede};
+	}
+	if (KZ_STREQI(pOther->GetClassname(), "player"))
+	{
+		auto *pawn = static_cast<CCSPlayerPawn *>(pOther);
+		g_pKZPlayerManager->ToPlayer(pawn)->triggerService->BlockLateTeleportContextOnExit(static_cast<CBaseTrigger *>(pThis), pawn);
 	}
 	return {KHook::Action::Ignore};
 }
