@@ -15,8 +15,9 @@ namespace
 {
 	constexpr char StockTrail[] = "particles/ui/hud/ui_map_def_utility_trail.vpcf";
 	constexpr char PersonalTrail[] = "particles/gymstrike/beam_trail.vpcf";
-	constexpr char PersonalTrailCompiled[] = "particles/gymstrike/beam_trail.vpcf_c";
+	constexpr char GlowingTrail[] = "particles/gymstrike/beam_trail_glow.vpcf";
 	bool personalTrailAvailable = false;
+	bool glowingTrailAvailable = false;
 
 	CParticleSystem *CreateTrail(const Vector &origin, const PlayerTrailAppearance &appearance)
 	{
@@ -26,9 +27,10 @@ namespace
 			return nullptr;
 		}
 
-		const bool personal = personalTrailAvailable && (appearance.scale != 1.f || trailappearance::HasPersonalColor(appearance.color));
+		const bool customAppearance = appearance.scale != 1.f || trailappearance::HasPersonalColor(appearance.color);
+		const bool personal = glowingTrailAvailable || (personalTrailAvailable && customAppearance);
 		auto *values = new CEntityKeyValues();
-		values->SetString("effect_name", personal ? PersonalTrail : StockTrail);
+		values->SetString("effect_name", glowingTrailAvailable ? GlowingTrail : (personal ? PersonalTrail : StockTrail));
 		values->SetVector("origin", origin);
 		values->SetBool("start_active", true);
 		if (personal)
@@ -48,10 +50,16 @@ namespace
 void KZBeamService::PrecacheTrail(IEntityResourceManifest *manifest)
 {
 	manifest->AddResource(StockTrail);
-	personalTrailAvailable = g_pFullFileSystem && g_pFullFileSystem->FileExists(PersonalTrailCompiled, "GAME");
+	personalTrailAvailable = g_pFullFileSystem && g_pFullFileSystem->FileExists("particles/gymstrike/beam_trail.vpcf_c", "GAME");
+	glowingTrailAvailable = g_pFullFileSystem && g_pFullFileSystem->FileExists("particles/gymstrike/beam_trail_glow.vpcf_c", "GAME")
+		&& g_pFullFileSystem->FileExists("particles/gymstrike/beam_trail_halo.vpcf_c", "GAME");
 	if (personalTrailAvailable)
 	{
 		manifest->AddResource(PersonalTrail);
+	}
+	if (glowingTrailAvailable)
+	{
+		manifest->AddResource(GlowingTrail);
 	}
 }
 

@@ -45,6 +45,7 @@
 #include "kz/hud/layout/menu.h"
 #include "kz/hud/layout/gsmenu.h"
 #include "kz/hud/layout/panorama_tables.h"
+#include "kz/beam/player_trail_appearance.h"
 #include "kz/option/kz_option.h"
 #include "kz/option/menu/model.h"
 #include "kz/language/kz_language.h"
@@ -173,8 +174,10 @@ const KZOptItem *KZMenuFindItemByPhrase(const char *phraseKey)
 #define KZ_MENU_TRAIL_TITLE     "Options - Trail Appearance"
 #define KZ_MENU_VISIBILITY_SUB  "Options - Menu Cat Visibility"
 
-static constexpr const char *TRAIL_PREFERENCE_KEYS[] = {"beamTrailColor", "beamTrailWidth", "leadTrailColor", "leadTrailWidth"};
-static constexpr i32 TRAIL_WIDTH_STEP = 25;
+static constexpr const char *TRAIL_PREFERENCE_KEYS[] = {
+	trailappearance::BeamColor, trailappearance::BeamWidth, trailappearance::LeadGroundColor,
+	trailappearance::LeadAirColor, trailappearance::LeadWidth
+};
 
 struct MenuLayoutGroup
 {
@@ -731,15 +734,9 @@ static_function i32 TrailColorEntry(i64 packed)
 	return panorama::FindColorEntry(Color((rgba >> 24) & 0xff, (rgba >> 16) & 0xff, (rgba >> 8) & 0xff, 255));
 }
 
-static_function i32 TrailWidthDisplay(KZPlayer *player, const KZOptItem &item)
+static_function i64 TrailMenuColor(KZOptionService &options, const KZOptItem &item)
 {
-	const f64 stored = player->optionService->GetPreferenceFloat(item.prefKey, item.idef);
-	if (stored != stored)
-	{
-		return item.idef;
-	}
-	const f64 bounded = Clamp(stored, (f64)item.lo, (f64)item.hi);
-	return (i32)(bounded / TRAIL_WIDTH_STEP + 0.5) * TRAIL_WIDTH_STEP;
+	return item.tag == 0 ? options.GetPreferenceInt(item.prefKey) : ReadLeadTrailColor(options, item.prefKey);
 }
 
 // === Id панелей (своя static-буфер функция на каждый паттерн, как у апстрима) ================
@@ -1275,15 +1272,21 @@ void KZHUDService::RenderMenuRows(CCSCustomHudLayout *layout)
 				case KZOptItemType::Size:
 				{
 					char buf[24];
-					const i32 value = trailPage ? TrailWidthDisplay(this->player, it)
-												: GetScaledDisplay(this->player, it.prefKey, it.idef, it.scale, it.storage == KZOptStorage::Float);
-					V_snprintf(buf, sizeof(buf), "%i%s", value, it.unit ? it.unit : "");
-					this->SetMenuVar(layout, StValPanel(i), StValVar(i), buf);
 					if (trailPage)
 					{
-						this->SetMenuBoolClass(layout, StDecPanel(i), "trail-limit", this->menuApplied.trailWidthMin[i], value == it.lo);
-						this->SetMenuBoolClass(layout, StIncPanel(i), "trail-limit", this->menuApplied.trailWidthMax[i], value == it.hi);
+						const i32 preset = trailappearance::WidthPreset(this->player->optionService->GetPreferenceFloat(it.prefKey, it.idef));
+						const bool beam = KZ_STREQ(it.prefKey, trailappearance::BeamWidth);
+						V_snprintf(buf, sizeof(buf), "%.3g", trailappearance::WidthDiameter(preset, beam));
+						this->SetMenuBoolClass(layout, StDecPanel(i), "trail-limit", this->menuApplied.trailWidthMin[i], preset == 0);
+						this->SetMenuBoolClass(layout, StIncPanel(i), "trail-limit", this->menuApplied.trailWidthMax[i],
+											   preset == trailappearance::LastWidthPreset);
 					}
+					else
+					{
+						const i32 value = GetScaledDisplay(this->player, it.prefKey, it.idef, it.scale, it.storage == KZOptStorage::Float);
+						V_snprintf(buf, sizeof(buf), "%i%s", value, it.unit ? it.unit : "");
+					}
+					this->SetMenuVar(layout, StValPanel(i), StValVar(i), buf);
 					break;
 				}
 				case KZOptItemType::Button:
@@ -1292,10 +1295,15 @@ void KZHUDService::RenderMenuRows(CCSCustomHudLayout *layout)
 				case KZOptItemType::Color:
 					if (trailPage)
 					{
-						const i32 entry = TrailColorEntry(this->player->optionService->GetPreferenceInt(it.prefKey));
+						const i32 entry = TrailColorEntry(TrailMenuColor(*this->player->optionService, it));
 						if (entry < 0)
 						{
-							trailDefault = it.tag == 0 ? "trail-default-beam" : "trail-default-lead";
+							static constexpr const char *defaults[] = {"trail-default-beam", "trail-default-lead-ground", "trail-default-lead-air"};
+							trailDefault = defaults[it.tag];
+							if (it.tag != 0)
+							{
+								swatch = panorama::GetColorEntryBgClass(panorama::FindColorEntry(DefaultLeadTrailColor(it.tag == 1)));
+							}
 						}
 						else
 						{
@@ -1387,14 +1395,15 @@ void KZHUDService::RenderMenuColorPopup(CCSCustomHudLayout *layout)
 
 	const bool trail = this->trailMenuParent.has_value();
 	const TrailPaletteSelection *selection = trail ? &this->trailPaletteSelections[it->tag] : nullptr;
-	const i32 pending = trail ? TrailColorEntry(this->player->optionService->GetPreferenceInt(it->prefKey))
+	const i32 pending = trail ? TrailColorEntry(TrailMenuColor(*this->player->optionService, *it))
 							  : (this->menuColorPending >= 0 ? this->menuColorPending
 															: GetItemColorEntry(this->GetMHUDColorPref(it->prefKey, it->cdef), *it));
 	const bool defaultTrail = trail && pending < 0;
 	this->SetMenuBoolClass(layout, "color_popup", "trail-palette", this->menuApplied.trailPalette, trail);
 	this->SetMenuBoolClass(layout, "trail_color_reset", "trail-limit", this->menuApplied.trailColorResetDisabled, defaultTrail);
 	this->SetMenuBoolClass(layout, "color_cur", "trail-no-rgb", this->menuApplied.trailBeamDefault, defaultTrail && it->tag == 0);
-	this->SetMenuBoolClass(layout, "color_cur", "trail-lead-color", this->menuApplied.trailLeadDefault, defaultTrail && it->tag == 1);
+	const char *leadDefault = defaultTrail && it->tag != 0 ? (it->tag == 1 ? "trail-lead-ground-color" : "trail-lead-air-color") : nullptr;
+	this->SetMenuSwapClass(layout, "color_cur", this->menuApplied.trailLeadDefault, leadDefault);
 	for (i32 i = 0; i < KZ_MENU_PRESETS; i++)
 	{
 		const i32 entry = panorama::GetPresetEntry(i);
@@ -1415,7 +1424,8 @@ void KZHUDService::RenderMenuColorPopup(CCSCustomHudLayout *layout)
 		this->SetMenuSwapClass(layout, CvPanel(l), this->menuApplied.cvBg[l], panorama::GetColorEntryBgClass(entry));
 		this->SetMenuBoolClass(layout, CvPanel(l), "on", this->menuApplied.cvOn[l], selection ? selection->tone == l : selectedHue >= 0 && entry == pending);
 	}
-	this->SetMenuSwapClass(layout, "color_cur", this->menuApplied.colorCur, defaultTrail ? nullptr : panorama::GetColorEntryBgClass(pending));
+	const i32 swatchEntry = leadDefault ? panorama::FindColorEntry(DefaultLeadTrailColor(it->tag == 1)) : pending;
+	this->SetMenuSwapClass(layout, "color_cur", this->menuApplied.colorCur, swatchEntry < 0 ? nullptr : panorama::GetColorEntryBgClass(swatchEntry));
 	char hex[24] {};
 	if (defaultTrail)
 	{
@@ -1622,12 +1632,12 @@ void KZHUDService::MenuRowAction(i32 rowIndex, i32 control, i32 arg)
 			}
 			if (trailPage)
 			{
-				const i32 current = TrailWidthDisplay(this->player, it);
-				const i32 next = Clamp(current + arg * TRAIL_WIDTH_STEP, it.lo, it.hi);
+				const i32 current = trailappearance::WidthPreset(opts->GetPreferenceFloat(it.prefKey, it.idef));
+				const i32 next = Clamp(current + arg, 0, trailappearance::LastWidthPreset);
 				if (next != current)
 				{
 					this->NoteMenuAction(dupKey);
-					opts->SetPreferenceFloat(it.prefKey, (f64)next);
+					opts->SetPreferenceFloat(it.prefKey, trailappearance::WidthPresets[next]);
 					this->RenderMenu();
 				}
 				return;
@@ -1822,7 +1832,7 @@ void KZHUDService::OpenMenuConfirm(const KZOptItem *item)
 void KZHUDService::RestoreTrailPalette(const KZOptItem &item)
 {
 	auto &selection = this->trailPaletteSelections[item.tag];
-	const i64 packed = this->player->optionService->GetPreferenceInt(item.prefKey);
+	const i64 packed = TrailMenuColor(*this->player->optionService, item);
 	if (selection.packed == packed)
 	{
 		return;
@@ -1918,7 +1928,8 @@ bool KZHUDService::HandleTrailPaletteClick(const char *id)
 		return false;
 	}
 	selection = next;
-	if (options->GetPreferenceInt(item->prefKey) != next.packed)
+	const i64 missing = item->tag == 0 ? 0 : trailappearance::MissingColor;
+	if (options->GetPreferenceInt(item->prefKey, missing) != next.packed)
 	{
 		options->SetPreferenceInt(item->prefKey, next.packed);
 	}
@@ -2377,9 +2388,9 @@ void KZMenuChromeMenu_Register()
 	KZ::menu::AddColor(trails, "Options - Beam Trail Color", TRAIL_PREFERENCE_KEYS[0], Color(0, 0, 0, 0), 0);
 	KZ::menu::SetItemSolidOnly(trails);
 	KZ::menu::AddSize(trails, "Options - Beam Trail Width", TRAIL_PREFERENCE_KEYS[1], 100, 50, 200);
-	KZ::menu::SetItemUnit(trails, "%");
-	KZ::menu::AddColor(trails, "Options - Lead Trail Color", TRAIL_PREFERENCE_KEYS[2], Color(0, 0, 0, 0), 1);
+	KZ::menu::AddColor(trails, "Options - Lead Trail Ground Color", TRAIL_PREFERENCE_KEYS[2], Color(0, 0, 0, 0), 1);
 	KZ::menu::SetItemSolidOnly(trails);
-	KZ::menu::AddSize(trails, "Options - Lead Trail Width", TRAIL_PREFERENCE_KEYS[3], 100, 50, 200);
-	KZ::menu::SetItemUnit(trails, "%");
+	KZ::menu::AddColor(trails, "Options - Lead Trail Air Color", TRAIL_PREFERENCE_KEYS[3], Color(0, 0, 0, 0), 2);
+	KZ::menu::SetItemSolidOnly(trails);
+	KZ::menu::AddSize(trails, "Options - Lead Trail Width", TRAIL_PREFERENCE_KEYS[4], 100, 50, 200);
 }

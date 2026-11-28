@@ -219,10 +219,15 @@
 		"en"	"Beam width"
 		"ru"	"Толщина !beam"
 	}
-	"Options - Lead Trail Color"
+	"Options - Lead Trail Ground Color"
 	{
-		"en"	"Lead color"
-		"ru"	"Цвет !lead"
+		"en"	"Lead color on ground"
+		"ru"	"Цвет !lead на земле"
+	}
+	"Options - Lead Trail Air Color"
+	{
+		"en"	"Lead color in air"
+		"ru"	"Цвет !lead в воздухе"
 	}
 	"Options - Lead Trail Width"
 	{

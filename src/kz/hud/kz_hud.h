@@ -1282,7 +1282,7 @@ private:
 		bool trailPalette {};
 		bool trailColorResetDisabled {};
 		bool trailBeamDefault {};
-		bool trailLeadDefault {};
+		const char *trailLeadDefault {};
 
 		bool tabHidden[KZ_MENU_TABS] {};
 		bool tabOn[KZ_MENU_TABS] {};
@@ -1394,7 +1394,7 @@ private:
 		i32 hue {-1};
 		i32 tone {-1};
 	};
-	TrailPaletteSelection trailPaletteSelections[2] {};
+	TrailPaletteSelection trailPaletteSelections[3] {};
 	CCSCustomHudLayout *SpawnMenuLayout(bool trail);
 	bool CanOpenTrailMenu() const;
 	void OpenTrailMenu();

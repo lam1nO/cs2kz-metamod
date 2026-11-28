@@ -755,13 +755,6 @@ namespace
 		}
 	}
 
-	// Цвет отрезка берётся у НАЧАЛЬНОЙ вершины: отрезок показывает, чем игрок был занят,
-	// когда из неё уходил.
-	Color SegmentColor(bool onGround)
-	{
-		return onGround ? Color(80, 220, 120, 255) : Color(90, 170, 255, 255);
-	}
-
 	f32 PointSegmentDistSqr(const Vector &p, const Vector &a, const Vector &b)
 	{
 		Vector ab = b - a;
@@ -1046,7 +1039,8 @@ void KZLeadService::Init()
 
 		void OnPlayerPreferenceChanged(KZPlayer *player, const char *name) override
 		{
-			if (!strcmp(name, trailappearance::LeadColor) || !strcmp(name, trailappearance::LeadWidth))
+			if (!strcmp(name, trailappearance::LeadGroundColor) || !strcmp(name, trailappearance::LeadAirColor)
+				|| !strcmp(name, trailappearance::LeadColor) || !strcmp(name, trailappearance::LeadWidth))
 			{
 				player->leadService->RefreshSegments("appearance");
 			}
@@ -2015,8 +2009,12 @@ leadgeometry::CornerSpec<Vector> KZLeadService::AnalyzeRenderCorner(u32 at) cons
 	}
 	const Vertex &v = this->path[at];
 	const Vertex &prev = this->path[at - 1], &next = this->path[at + 1];
-	return leadgeometry::AnalyzeCorner(prev.pos, v.pos, next.pos, prev.onGround == v.onGround,
-									   this->cornerPieceLimit, this->cornerStrip);
+	// Сохраняем вершину взлёта или приземления как точную границу двух цветов.
+	if (prev.onGround != v.onGround)
+	{
+		return {};
+	}
+	return leadgeometry::AnalyzeCorner(prev.pos, v.pos, next.pos, true, this->cornerPieceLimit, this->cornerStrip);
 }
 
 void KZLeadService::UpdateWindow()
@@ -2156,7 +2154,10 @@ void KZLeadService::ApplyWindow(u32 newFrom, u32 newTo)
 		}
 	}
 
-	const auto appearance = ReadPlayerTrailAppearance(*this->player->optionService, trailappearance::LeadColor, trailappearance::LeadWidth);
+	auto &options = *this->player->optionService;
+	const f32 widthScale = trailappearance::WidthScale(options.GetPreferenceFloat(trailappearance::LeadWidth, 100));
+	const Color groundColor = TrailColorOr(ReadLeadTrailColor(options, trailappearance::LeadGroundColor), DefaultLeadTrailColor(true));
+	const Color airColor = TrailColorOr(ReadLeadTrailColor(options, trailappearance::LeadAirColor), DefaultLeadTrailColor(false));
 	for (u32 i = (u32)this->segments.size(); i < want; i++)
 	{
 		const u32 index = newFrom + i;
@@ -2186,22 +2187,21 @@ void KZLeadService::ApplyWindow(u32 newFrom, u32 newTo)
 				}
 			}
 		}
-		group[0] = CreateLeadSegment(straightStart, straightEnd, appearance.ColorOr(SegmentColor(a.onGround)), appearance.scale);
+		// Прямой отрезок показывает состояние в момент выхода из начальной вершины.
+		const Color color = a.onGround ? groundColor : airColor;
+		group[0] = CreateLeadSegment(straightStart, straightEnd, color, widthScale);
 		if (this->cornerStrip && end.pieces)
 		{
 			const Vector &entry = end.points[0], &exit = end.points[end.pieces];
-			const Color color = appearance.ColorOr(SegmentColor(b.onGround));
-			group[1] = CreateLeadParticleSegment(entry, exit, color, appearance.scale, &end.points[leadgeometry::StripPieces / 2]);
+			group[1] = CreateLeadParticleSegment(entry, exit, color, widthScale, &end.points[leadgeometry::StripPieces / 2]);
 			if (!group[1].IsValid())
 			{
-				group[1] = CreateLeadSegment(entry, exit, color, appearance.scale);
+				group[1] = CreateLeadSegment(entry, exit, color, widthScale);
 			}
 		}
 		for (u32 piece = 0; !this->cornerStrip && piece < end.pieces; ++piece)
 		{
-			const bool onGround = piece < end.pieces / 2 ? a.onGround : b.onGround;
-			group[piece + 1] = CreateLeadSegment(end.points[piece], end.points[piece + 1],
-									   appearance.ColorOr(SegmentColor(onGround)), appearance.scale);
+			group[piece + 1] = CreateLeadSegment(end.points[piece], end.points[piece + 1], color, widthScale);
 		}
 		this->segments.push_back(group);
 	}
