@@ -9,3 +9,5 @@ Keep the profile grid for ordinary jump checks. At the first contiguous movement
 # BHop Auto air acceleration
 
 Use `sv_airaccelerate 1000` and `sv_air_max_wishspeed 30` for both BHop Auto profiles. Pass the engine's raw wishspeed through unchanged and scale only the acceleration coefficient so each target window gets one budget. Keep the engine's projected wishspeed limit and its native velocity application. Check 100 Hz across a world tick and 128 Hz across an input split when changing this path.
+
+When estimating an air-step yaw between adjacent CS2 commands, use only the observed short arc and the end of the target window. A window extending beyond the current command uses the last observed yaw. Require stable movement axes and consecutive comparable turns. Keep native wish direction on direction changes, sharp turns, command gaps, teleports, pawn changes and server-driven angle changes. Do not change the player's view angles or the encoded commands. Keep the existing once-per-window air budget on both grids. Verify using ordinary client command data and actual movement before claiming Source 1 parity.

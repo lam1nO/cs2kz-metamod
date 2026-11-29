@@ -27,7 +27,13 @@ fixture = r'''
 using namespace KZ::bhop;
 using f32 = float;
 using CVValue_t = float;
-struct Vector {};
+struct Vector { float x = 1.0f, y = 0.0f; };
+struct MoveData { struct { float y = 0.0f; } m_vecViewAngles; };
+struct Player {
+    MoveData *currentMoveData;
+    template<typename... Args> void PrintConsole(Args...) {}
+};
+#define DEG2RAD(value) ((value) * 0.017453292519943295f)
 #define KZ_ARRAYSIZE std::size
 '''
 
@@ -37,6 +43,11 @@ struct Mode {
     explicit Mode(int rate) : rate(rate), grid(rate) {}
     int rate;
     Grid grid;
+    AirYawSamples airYaw;
+    MoveData move;
+    Player fixturePlayer {&move};
+    Player *player = &fixturePlayer;
+    int traceRemaining = 0;
     MovementSegment segment;
     std::int64_t lastAirWindow = -1;
     int skippedAirCalls = 0, airGaps = 0, airBudgets = 0;
@@ -73,7 +84,30 @@ void CheckSplit(int rate, MovementSegment first, MovementSegment second, Movemen
     assert(mode.airBudgets == 2 && mode.skippedAirCalls == 1 && mode.airGaps == 0);
 }
 
+void CheckSmoothTurn(int rate, float expectedWishY) {
+    Mode mode(rate);
+    mode.airYaw.Observe({99, 14, -6.0f, 0.0f, 1.0f, false});
+    mode.airYaw.Observe({100, 15, -3.0f, 0.0f, 1.0f, false});
+    mode.airYaw.Observe({101, 16, 0.0f, 0.0f, 1.0f, false});
+
+    Vector wishDir;
+    float wishSpeed = 250.0f;
+    float acceleration = 1000.0f;
+    mode.segment = {16, 0, .2f, .003125f, true};
+    mode.OnAirAccelerate(wishDir, wishSpeed, acceleration);
+    assert(std::abs(wishDir.y - expectedWishY) < 1e-5f);
+    assert(std::abs(std::hypot(wishDir.x, wishDir.y) - 1.0f) < 1e-5f);
+    assert(std::abs(acceleration * mode.segment.dt - 1000.0f / rate) < 1e-5f);
+
+    wishDir = {};
+    mode.segment = {16, .2f, .3f, .0015625f, true};
+    mode.OnAirAccelerate(wishDir, wishSpeed, acceleration);
+    assert(wishDir.y == 0.0f && acceleration == 0.0f);
+}
+
 int main() {
+    CheckSmoothTurn(100, -0.01884844f); // sin(-1.08 degrees) at the 100 Hz window end
+    CheckSmoothTurn(128, -0.02617695f); // sin(-1.50 degrees) at the 128 Hz window end
     // The 100 Hz step spans a mandatory 64 Hz world boundary.
     CheckSplit(100, {0, .64f, 1, .005625f, true}, {1, 0, .28f, .004375f, true}, {1, .28f, .92f, .01f, true});
     // An input transition divides the first 128 Hz step in two.

@@ -6,6 +6,7 @@
 #include "kz/prac/kz_prac.h"
 #include "kz/savedrun/kz_savedrun.h"
 #include "kz/timer/kz_timer.h"
+#include "sdk/usercmd.h"
 #include "utils/simplecmds.h"
 #include "utils/utils.h"
 
@@ -99,7 +100,87 @@ namespace
 		{
 			KZVanillaModeService::Reset();
 			this->landingGate.Clear();
+			this->airYaw.Clear();
 			this->withinWalkStep = false;
+		}
+
+		void OnSetupMove(PlayerCommand *command) override
+		{
+			auto *pawn = this->player->GetPlayerPawn();
+			if (!pawn || this->player->IsFakeClient())
+			{
+				return;
+			}
+
+			if (this->yawPawn != pawn->GetRefEHandle())
+			{
+				this->yawPawn = pawn->GetRefEHandle();
+				this->lastConsumedAngleChange = 0;
+				this->airYaw.Clear();
+			}
+
+			const auto &base = command->base();
+			const u32 consumed = base.consumed_server_angle_changes();
+			bool serverAngleChange = consumed != this->lastConsumedAngleChange;
+			this->lastConsumedAngleChange = consumed;
+			CSchemaCollection<ViewAngleServerChange_t> changes = pawn->m_ServerViewAngleChanges();
+			for (i32 i = 0; i < changes.Count() && !serverAngleChange; ++i)
+			{
+				auto *change = changes.Element(i);
+				serverAngleChange = change && change->nIndex() > consumed;
+			}
+
+			const auto tick = static_cast<i64>(g_pKZUtils->GetServerGlobals()->tickcount) - 1;
+			bool transition = false;
+			const bool trace = this->commandTraceRemaining > 0;
+			int yawSteps = 0, pitchSteps = 0, historyAngles = 0;
+			constexpr u64 axes = IN_FORWARD | IN_BACK | IN_MOVELEFT | IN_MOVERIGHT;
+			for (const auto &step : base.subtick_moves())
+			{
+				transition |= (step.button() & axes) || step.analog_forward_delta() != 0.0f || step.analog_left_delta() != 0.0f;
+				if (trace)
+				{
+					yawSteps += step.yaw_delta() != 0.0f;
+					pitchSteps += step.pitch_delta() != 0.0f;
+				}
+			}
+			if (trace)
+			{
+				--this->commandTraceRemaining;
+				for (const auto &entry : command->input_history())
+				{
+					historyAngles += entry.has_view_angles();
+				}
+				this->player->PrintConsole(false, false,
+					"[bhop] command tick=%lld cmd=%d yaw=%.4f move=(%.3f %.3f) change=%d forced=%d "
+					"subtick_yaw=%d subtick_pitch=%d history=%d history_angles=%d\n",
+					static_cast<long long>(tick), command->cmdNum, base.viewangles().y(), base.forwardmove(), base.leftmove(),
+					transition, serverAngleChange, yawSteps, pitchSteps, command->input_history_size(), historyAngles);
+				for (const auto &step : base.subtick_moves())
+				{
+					if (step.yaw_delta() != 0.0f || step.pitch_delta() != 0.0f)
+					{
+						this->player->PrintConsole(false, false, "[bhop] angle_step cmd=%d fraction=%.5f button=%llu yaw=%.4f pitch=%.4f\n",
+							command->cmdNum, static_cast<unsigned long long>(step.button()), step.when(), step.yaw_delta(), step.pitch_delta());
+					}
+				}
+				if (historyAngles > 0)
+				{
+					const auto &first = command->input_history(0);
+					const auto &last = command->input_history(command->input_history_size() - 1);
+					this->player->PrintConsole(false, false,
+						"[bhop] history cmd=%d player=(%d %.5f %.4f .. %d %.5f %.4f) attacks=(%d %d)\n", command->cmdNum,
+						first.player_tick_count(), first.player_tick_fraction(), first.view_angles().y(), last.player_tick_count(),
+						last.player_tick_fraction(), last.view_angles().y(), command->attack1_start_history_index(),
+						command->attack2_start_history_index());
+				}
+			}
+			if (serverAngleChange || !base.has_viewangles())
+			{
+				this->airYaw.Clear();
+				return;
+			}
+			this->airYaw.Observe({command->cmdNum, tick, base.viewangles().y(), base.forwardmove(), base.leftmove(), transition});
 		}
 
 		void OnFullWalkMove(bool &) override
@@ -120,7 +201,7 @@ namespace
 			}
 		}
 
-		void OnAirAccelerate(Vector &, f32 &, f32 &acceleration) override
+		void OnAirAccelerate(Vector &wishdir, f32 &, f32 &acceleration) override
 		{
 			const auto segment = this->GetSegment();
 			if (!segment.valid)
@@ -143,6 +224,24 @@ namespace
 			this->lastAirWindow = window;
 			acceleration *= (1.0f / this->rate) / segment.dt;
 			++this->airBudgets;
+			const auto *move = this->player->currentMoveData;
+			const f32 yaw = move->m_vecViewAngles.y;
+			const f32 correction = this->airYaw.Correction(this->grid, window, segment.tick, yaw);
+			if (correction != 0.0f)
+			{
+				const f32 radians = DEG2RAD(correction);
+				const f32 cosine = cosf(radians);
+				const f32 sine = sinf(radians);
+				const f32 x = wishdir.x;
+				wishdir.x = x * cosine - wishdir.y * sine;
+				wishdir.y = x * sine + wishdir.y * cosine;
+			}
+			if (this->traceRemaining > 0)
+			{
+				this->player->PrintConsole(false, false,
+					"[bhop] air tick=%lld window=%lld yaw=%.4f correction=%.4f wish=(%.4f %.4f)\n",
+					static_cast<long long>(segment.tick), static_cast<long long>(window), yaw, correction, wishdir.x, wishdir.y);
+			}
 		}
 
 		void OnCheckJumpButtonLegacy() override
@@ -236,6 +335,10 @@ namespace
 
 		void OnTeleport(const Vector *position, const QAngle *angles, const Vector *velocity) override
 		{
+			if (position || angles || velocity)
+			{
+				this->airYaw.Clear();
+			}
 			if (position)
 			{
 				this->landingGate.Clear();
@@ -247,6 +350,7 @@ namespace
 		void OnChangeMoveType(MoveType_t) override
 		{
 			this->landingGate.Clear();
+			this->airYaw.Clear();
 			this->withinWalkStep = false;
 		}
 
@@ -254,7 +358,7 @@ namespace
 		{
 			if (trace)
 			{
-				this->traceRemaining = 128;
+				this->traceRemaining = this->commandTraceRemaining = 128;
 			}
 			this->player->PrintConsole(false, false,
 				"[bhop] profile=%d world_hz=64 segments=%llu grid_starts=%llu crossed_boundaries=%llu "
@@ -340,6 +444,9 @@ namespace
 		const int rate;
 		const Grid grid;
 		LandingJumpGate landingGate;
+		AirYawSamples airYaw;
+		CEntityHandle yawPawn {};
+		u32 lastConsumedAngleChange = 0;
 		CEntityHandle landingPawn {};
 		bool withinWalkStep = false;
 		bool groundBeforeStep = false;
@@ -350,7 +457,7 @@ namespace
 		u64 segments = 0, alignedStarts = 0, crossedBoundaries = 0, invalidSegments = 0, scheduled = 0, slotsFull = 0;
 		u64 airBudgets = 0, skippedAirCalls = 0, airGaps = 0, gatedJumpCalls = 0, offGridLandingChecks = 0, takeoffs = 0;
 		f64 observedTime = 0.0;
-		int traceRemaining = 0;
+		int traceRemaining = 0, commandTraceRemaining = 0;
 	};
 }
 

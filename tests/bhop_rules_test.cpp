@@ -50,9 +50,57 @@ static void FirstHeldHopAfterLanding()
 	assert(gate.Check(go, step(2, 0.25f, 0.5f), true, true) == JumpCheck::Suppress);
 }
 
+static void AirYawUsesObservedCommandEndpoints()
+{
+	const Grid css(100);
+	const Grid go(128);
+	AirYawSamples yaw;
+	const auto observe = [&yaw](int command, std::int64_t tick, float angle, float side = 1.0f, bool transition = false) {
+		yaw.Observe({command, tick, angle, 0.0f, side, transition});
+	};
+	const auto correction = [&yaw](const Grid &grid, std::int64_t tick, double fraction, float angle) {
+		return yaw.Correction(grid, grid.Window(tick, fraction), tick, angle);
+	};
+
+	observe(91, 14, 178.0f);
+	assert(correction(go, 14, .0, 178.0f) == 0.0f); // first command
+	observe(92, 15, -179.0f);
+	assert(correction(go, 15, .0, -179.0f) == 0.0f); // one delta cannot identify a continuous turn
+	observe(93, 16, -176.0f);
+	assert(std::abs(correction(go, 16, .0, -176.0f) + 1.5f) < 1e-5f);
+	assert(correction(go, 16, .5, -176.0f) == 0.0f);
+	assert(std::abs(correction(css, 16, .0, -176.0f) + 1.08f) < 1e-5f);
+	assert(correction(css, 16, .64, -176.0f) == 0.0f); // window ends beyond the last observed yaw
+	assert(correction(go, 16, .0, -178.0f) == 0.0f); // engine used a different yaw
+	assert(correction(go, 17, .0, -176.0f) == 0.0f); // stale command
+
+	observe(94, 17, -173.0f, -1.0f, true);
+	assert(correction(go, 17, .0, -173.0f) == 0.0f); // strafe transition
+	observe(95, 18, -170.0f, -1.0f);
+	assert(correction(go, 18, .0, -170.0f) == 0.0f);
+	observe(96, 19, -173.0f, -1.0f);
+	assert(correction(go, 19, .0, -173.0f) == 0.0f); // reversal
+	observe(97, 20, -162.0f, -1.0f);
+	observe(98, 21, -130.0f, -1.0f);
+	assert(correction(go, 21, .0, -130.0f) == 0.0f); // discrete flick after less rapid turning
+	observe(99, 22, -98.0f, -1.0f);
+	assert(std::abs(correction(go, 22, .0, -98.0f) + 16.0f) < 1e-5f);
+	observe(100, 23, -51.0f, -1.0f);
+	assert(correction(go, 23, .0, -51.0f) == 0.0f); // an absolute angular limit
+	observe(102, 24, -48.0f, -1.0f);
+	assert(correction(go, 24, .0, -48.0f) == 0.0f); // dropped command
+	observe(103, 26, -45.0f, -1.0f);
+	assert(correction(go, 26, .0, -45.0f) == 0.0f); // world tick gap
+
+	yaw.Clear(); // teleport, pawn change or server view-angle change
+	observe(104, 27, -42.0f, -1.0f);
+	assert(correction(go, 27, .0, -42.0f) == 0.0f);
+}
+
 int main()
 {
 	FirstHeldHopAfterLanding();
+	AirYawUsesObservedCommandEndpoints();
 	assert(ParseTickrate("100") == 100);
 	assert(ParseTickrate("128") == 128);
 	assert(ParseTickrate("100.0") == 0);

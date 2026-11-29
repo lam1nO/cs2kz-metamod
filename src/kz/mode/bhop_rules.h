@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <initializer_list>
@@ -74,6 +75,61 @@ namespace KZ::bhop
 			const auto count = Window(tick, end) - Window(tick, start) - int(IsBoundary(tick, end));
 			return count > 0 ? static_cast<int>(count) : 0;
 		}
+	};
+
+	struct AirYawCommand
+	{
+		int number = -1;
+		std::int64_t tick = -1;
+		float yaw {}, forward {}, side {};
+		bool transition {};
+	};
+
+	class AirYawSamples
+	{
+	public:
+		void Observe(const AirYawCommand &sample)
+		{
+			const AirYawCommand last = std::exchange(this->current, sample);
+			const auto previousDelta = std::exchange(this->delta, 0.0f);
+			this->smooth = false;
+			if (last.tick < 0 || sample.tick != last.tick + 1 || std::int64_t(sample.number) != std::int64_t(last.number) + 1
+				|| sample.transition || !std::isfinite(sample.yaw) || !std::isfinite(last.yaw)
+				|| sample.forward != last.forward || sample.side != last.side)
+			{
+				return;
+			}
+
+			this->delta = std::remainder(sample.yaw - last.yaw, 360.0f);
+			// Require two consecutive comparable turns before estimating a missing yaw.
+			// Stop on reversals and sharp changes of angular speed.
+			const float magnitude = std::abs(this->delta);
+			const float previousMagnitude = std::abs(previousDelta);
+			this->smooth = this->delta * previousDelta > 0.0f && magnitude <= 45.0f && previousMagnitude <= 45.0f
+				&& magnitude >= 0.5f * previousMagnitude && previousMagnitude >= 0.5f * magnitude;
+		}
+
+		void Clear() { *this = {}; }
+
+		float Correction(const Grid &grid, std::int64_t window, std::int64_t tick, float engineYaw) const
+		{
+			if (!this->smooth || tick != this->current.tick || !std::isfinite(engineYaw)
+				|| std::abs(std::remainder(engineYaw - this->current.yaw, 360.0f)) > 0.01f)
+			{
+				return 0.0f;
+			}
+
+			// The current command is the endpoint of this world tick. A target
+			// window can extend beyond it. Use only the observed part of the arc.
+			const auto units = (window + 1) * grid.step - tick * UnitsPerWorldTick;
+			const auto fraction = std::clamp(units, std::int64_t {0}, UnitsPerWorldTick) / static_cast<float>(UnitsPerWorldTick);
+			return (fraction - 1.0f) * this->delta;
+		}
+
+	private:
+		AirYawCommand current;
+		float delta {};
+		bool smooth {};
 	};
 
 	struct MovementSegment
