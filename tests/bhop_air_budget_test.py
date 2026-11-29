@@ -18,20 +18,60 @@ def extract_method(signature):
 
 config = extract_method('const CVValue_t *GetModeConVarValues()')
 hook = extract_method('void OnAirAccelerate(')
+ground_hooks = ''.join(extract_method(signature) for signature in (
+    'void OnPlayerMove()', 'void OnFriction()', 'void OnFrictionPost()', 'bool IsWalkingDry()', 'bool IsWalkingOnGround()',
+))
 
 fixture = r'''
 #include "kz/mode/bhop_rules.h"
 #include <algorithm>
+#include <array>
 #include <cassert>
 #include <iterator>
 using namespace KZ::bhop;
 using f32 = float;
-using CVValue_t = float;
+struct CVValue_t {
+    float m_fl32Value;
+    CVValue_t(float value) : m_fl32Value(value) {}
+    operator float() const { return m_fl32Value; }
+};
+struct StopSpeed {
+    CVValue_t value {91.0f};
+    bool IsValidRef() const { return true; }
+    bool IsConVarDataAvailable() const { return true; }
+    StopSpeed *GetConVarData() { return this; }
+    CVValue_t *Value(int) { return &value; }
+} bhopStopSpeed;
+constexpr int MOVETYPE_WALK = 2;
+constexpr unsigned FL_ONGROUND = 1;
 struct Vector { float x = 1.0f, y = 0.0f; };
-struct MoveData { struct { float y = 0.0f; } m_vecViewAngles; };
+struct MoveData {
+    struct { float y = 0.0f; } m_vecViewAngles;
+    float m_flMaxSpeed = 250.0f;
+};
+struct Pawn {
+    float water = 0.0f;
+    unsigned flags = FL_ONGROUND;
+    float m_flWaterLevel() const { return water; }
+    unsigned m_fFlags() const { return flags; }
+};
 struct Player {
-    MoveData *currentMoveData;
+    MoveData *currentMoveData = nullptr;
+    Pawn pawn;
+    bool alive = true, fake = false;
+    int moveType = MOVETYPE_WALK;
+    bool IsAlive() const { return alive; }
+    bool IsFakeClient() const { return fake; }
+    int GetMoveType() const { return moveType; }
+    Pawn *GetPlayerPawn() { return &pawn; }
     template<typename... Args> void PrintConsole(Args...) {}
+};
+struct KZVanillaModeService {
+    Player *player = nullptr;
+    void OnPlayerMove() {
+        auto &limit = player->currentMoveData->m_flMaxSpeed;
+        limit = std::min(limit, 250.0f);
+    }
 };
 #define DEG2RAD(value) ((value) * 0.017453292519943295f)
 #define KZ_ARRAYSIZE std::size
@@ -39,14 +79,19 @@ struct Player {
 
 entry = r'''
 constexpr auto MODECVAR_COUNT = KZ_ARRAYSIZE(modeCvarNames);
-struct Mode {
-    explicit Mode(int rate) : rate(rate), grid(rate) {}
+struct Mode : KZVanillaModeService {
+    explicit Mode(int rate) : rate(rate), grid(rate), groundRules(GroundRulesForTickrate(rate)) {
+        player = &fixturePlayer;
+        fixturePlayer.currentMoveData = &move;
+    }
     int rate;
     Grid grid;
+    GroundRules groundRules;
+    CVValue_t *stopSpeedValue = nullptr;
+    f32 savedStopSpeed = 0.0f;
     AirYawSamples airYaw;
     MoveData move;
-    Player fixturePlayer {&move};
-    Player *player = &fixturePlayer;
+    Player fixturePlayer;
     int traceRemaining = 0;
     MovementSegment segment;
     std::int64_t lastAirWindow = -1;
@@ -156,7 +201,64 @@ void CheckCssGainAcrossWorldTicks() {
     assert(std::hypot(actual.x - expected.x, actual.y - expected.y) < 0.001f);
 }
 
+void CheckGroundConVars(int rate, float accelerate, float friction, bool weaponAcceleration) {
+    Mode mode(rate);
+    const auto setting = [&](std::string_view name) {
+        const auto it = std::find(std::begin(modeCvarNames), std::end(modeCvarNames), name);
+        assert(it != std::end(modeCvarNames));
+        return mode.GetModeConVarValues()[it - std::begin(modeCvarNames)];
+    };
+    assert(setting("sv_accelerate") == accelerate);
+    assert(setting("sv_friction") == friction);
+    assert(setting("sv_maxspeed") == 260.0f);
+    assert(setting("sv_accelerate_use_weapon_speed") == float(weaponAcceleration));
+}
+
+void CheckGroundScope(int rate, float stopSpeed) {
+    Mode mode(rate);
+    mode.move.m_flMaxSpeed = 220.0f;
+    mode.OnPlayerMove();
+    assert(mode.move.m_flMaxSpeed == 260.0f);
+    mode.OnFriction();
+    assert(bhopStopSpeed.value == stopSpeed);
+    mode.OnFrictionPost();
+    assert(bhopStopSpeed.value == 91.0f);
+
+    const auto checkNativeCap = [&] {
+        mode.move.m_flMaxSpeed = 220.0f;
+        mode.OnPlayerMove();
+        assert(mode.move.m_flMaxSpeed == 220.0f);
+        mode.OnFriction();
+        assert(bhopStopSpeed.value == 91.0f);
+        mode.OnFrictionPost();
+    };
+    mode.fixturePlayer.pawn.water = 1.0f;
+    checkNativeCap();
+    mode.fixturePlayer.pawn.water = 0.0f;
+    mode.fixturePlayer.moveType = 9; // ladder
+    checkNativeCap();
+    mode.fixturePlayer.moveType = MOVETYPE_WALK;
+    mode.fixturePlayer.alive = false;
+    checkNativeCap();
+    mode.fixturePlayer.alive = true;
+    mode.fixturePlayer.fake = true;
+    checkNativeCap();
+
+    mode.fixturePlayer.fake = false;
+    mode.fixturePlayer.pawn.flags = 0;
+    mode.OnFriction();
+    assert(bhopStopSpeed.value == 91.0f);
+    mode.OnFrictionPost();
+    mode.move.m_flMaxSpeed = 0.0f;
+    mode.OnPlayerMove();
+    assert(mode.move.m_flMaxSpeed == 0.0f);
+}
+
 int main() {
+    CheckGroundScope(100, 75.0f);
+    CheckGroundScope(128, 80.0f);
+    CheckGroundConVars(100, 5.0f, 4.0f, false);
+    CheckGroundConVars(128, 5.5f, 5.2f, true);
     CheckCssGainAcrossWorldTicks();
     CheckSmoothTurn(100, -0.05233596f); // sin(-3 degrees) at the CSS window start
     CheckSmoothTurn(128, -0.02617695f); // sin(-1.50 degrees) at the 128 Hz window end
@@ -170,6 +272,6 @@ int main() {
 with tempfile.TemporaryDirectory(prefix='bhop-air-budget-') as directory:
     cpp = Path(directory) / 'air.cpp'
     binary = cpp.with_suffix('')
-    cpp.write_text(fixture + names + entry + config + hook + scenarios)
+    cpp.write_text(fixture + names + entry + config + hook + ground_hooks + scenarios)
     subprocess.run(['c++', '-std=c++17', '-Wall', '-Wextra', '-Werror', '-I', str(root / 'src'), str(cpp), '-o', str(binary)], check=True)
     subprocess.run([str(binary)], check=True)

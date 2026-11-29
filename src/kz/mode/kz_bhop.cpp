@@ -20,12 +20,14 @@ namespace
 {
 	using namespace KZ::bhop;
 
+	CConVarRef<f32> bhopStopSpeed("sv_stopspeed");
+
 	// Initial Auto rules for activation on the BHop canary. Collisions, gravity
 	// and ground movement still run in Source 2.
 	class BhopMode final : public KZVanillaModeService
 	{
 	public:
-		BhopMode(KZPlayer *player, int rate) : KZVanillaModeService(player), rate(rate), grid(rate) {}
+		BhopMode(KZPlayer *player, int rate) : KZVanillaModeService(player), rate(rate), grid(rate), groundRules(GroundRulesForTickrate(rate)) {}
 
 		const char *GetModeName() override { return this->GetModeShortName(); }
 		const char *GetModeShortName() override { return ModeForTickrate(this->rate); }
@@ -33,43 +35,94 @@ namespace
 
 		const CVValue_t *GetModeConVarValues() override
 		{
-			static const CVValue_t values[] = {
-				10.0f,          // sv_accelerate
-				false,          // sv_accelerate_use_weapon_speed
-				1000.0f,        // sv_airaccelerate
-				30.0f,          // sv_air_max_wishspeed
-				true,           // sv_autobunnyhopping
-				0.0f,           // sv_bounce
-				true,           // sv_enablebunnyhopping
-				5.2f,           // sv_friction
-				800.0f,         // sv_gravity
-				301.993377411f, // sv_jump_impulse
-				false,          // sv_jump_precision_enable
-				0.0f,           // sv_jump_spam_penalty_time
-				-0.707f,        // sv_ladder_angle
-				0.2f,           // sv_ladder_dampen
-				0.78f,          // sv_ladder_scale_speed
-				250.0f,         // sv_maxspeed
-				3500.0f,        // sv_maxvelocity
-				0.0f,           // sv_staminajumpcost
-				0.0f,           // sv_staminalandcost
-				0.0f,           // sv_staminamax
-				60.0f,          // sv_staminarecoveryrate
-				0.7f,           // sv_standable_normal
-				64.0f,          // sv_step_move_vel_min
-				0.4f,           // sv_timebetweenducks
-				0.7f,           // sv_walkable_normal
-				10.0f,          // sv_wateraccelerate
-				1.0f,           // sv_waterfriction
-				0.9f,           // sv_water_slow_amount
-				0,              // mp_solid_teammates
-				0,              // mp_solid_enemies
-				false,          // sv_subtick_movement_view_angles
-				true,           // sv_legacy_jump
-				0.0078125f      // sv_bhop_time_window
+			static const auto makeValues = [](GroundRules ground) {
+				return std::array<CVValue_t, MODECVAR_COUNT> {
+					ground.accelerate, // sv_accelerate
+					ground.useWeaponAcceleration, // sv_accelerate_use_weapon_speed
+					1000.0f, // sv_airaccelerate
+					30.0f, // sv_air_max_wishspeed
+					true, // sv_autobunnyhopping
+					0.0f, // sv_bounce
+					true, // sv_enablebunnyhopping
+					ground.friction, // sv_friction
+					800.0f, // sv_gravity
+					301.993377411f, // sv_jump_impulse
+					false, // sv_jump_precision_enable
+					0.0f, // sv_jump_spam_penalty_time
+					-0.707f, // sv_ladder_angle
+					0.2f, // sv_ladder_dampen
+					0.78f, // sv_ladder_scale_speed
+					GroundRules::RunSpeed, // sv_maxspeed
+					3500.0f, // sv_maxvelocity
+					0.0f, // sv_staminajumpcost
+					0.0f, // sv_staminalandcost
+					0.0f, // sv_staminamax
+					60.0f, // sv_staminarecoveryrate
+					0.7f, // sv_standable_normal
+					64.0f, // sv_step_move_vel_min
+					0.4f, // sv_timebetweenducks
+					0.7f, // sv_walkable_normal
+					10.0f, // sv_wateraccelerate
+					1.0f, // sv_waterfriction
+					0.9f, // sv_water_slow_amount
+					0, // mp_solid_teammates
+					0, // mp_solid_enemies
+					false, // sv_subtick_movement_view_angles
+					true, // sv_legacy_jump
+					0.0078125f // sv_bhop_time_window
+				};
 			};
-			static_assert(KZ_ARRAYSIZE(values) == MODECVAR_COUNT);
-			return values;
+			static const auto css = makeValues(GroundRulesForTickrate(100));
+			static const auto go = makeValues(GroundRulesForTickrate(128));
+			return (this->rate == 100 ? css : go).data();
+		}
+
+		void Init() override
+		{
+			if (this->player->GetClient() && !this->player->IsFakeClient())
+			{
+				const CVValue_t value {this->groundRules.stopSpeed};
+				utils::SendConVarValue(this->player->GetPlayerSlot(), bhopStopSpeed, &value);
+			}
+		}
+
+		void OnPlayerMove() override
+		{
+			if (this->player->IsFakeClient() || !this->IsWalkingDry())
+			{
+				KZVanillaModeService::OnPlayerMove();
+				return;
+			}
+
+			// Replace the weapon's base speed before native movement applies
+			// its walking and ducking modifiers, as Shavit static prestrafe does.
+			auto *move = this->player->currentMoveData;
+			if (move->m_flMaxSpeed > 0.0f)
+			{
+				move->m_flMaxSpeed = GroundRules::RunSpeed;
+			}
+		}
+
+		void OnFriction() override
+		{
+			if (this->player->IsFakeClient() || !this->IsWalkingOnGround() || !bhopStopSpeed.IsValidRef()
+				|| !bhopStopSpeed.IsConVarDataAvailable())
+			{
+				return;
+			}
+
+			// Other modes use the server value. Scope the override to this
+			// native call without invoking callbacks or replicating to others.
+			this->stopSpeedValue = bhopStopSpeed.GetConVarData()->Value(-1);
+			this->savedStopSpeed = std::exchange(this->stopSpeedValue->m_fl32Value, this->groundRules.stopSpeed);
+		}
+
+		void OnFrictionPost() override
+		{
+			if (auto *value = std::exchange(this->stopSpeedValue, nullptr))
+			{
+				value->m_fl32Value = this->savedStopSpeed;
+			}
 		}
 
 		// Preserve the native swept trigger path, including timer contacts between ticks.
@@ -80,6 +133,12 @@ namespace
 
 		void Cleanup() override
 		{
+			this->OnFrictionPost();
+			if (this->player->GetClient() && !this->player->IsFakeClient() && bhopStopSpeed.IsValidRef())
+			{
+				const CVValue_t value {bhopStopSpeed.Get()};
+				utils::SendConVarValue(this->player->GetPlayerSlot(), bhopStopSpeed, &value);
+			}
 			auto *movement = this->player->GetMoveServices();
 			if (movement && !this->player->IsFakeClient())
 			{
@@ -298,9 +357,9 @@ namespace
 			const auto &vel = move->m_vecVelocity;
 			this->player->PrintConsole(false, false,
 				"[bhop] tick=%lld move_tick=%d start=%.5f end=%.5f dt=%.6f ground_pre=%d ground_post=%d "
-				"pos=(%.3f %.3f %.3f) vel=(%.3f %.3f %.3f)\n",
+				"pos=(%.3f %.3f %.3f) vel=(%.3f %.3f %.3f) max_speed=%.3f move=(%.3f %.3f)\n",
 				static_cast<long long>(segment.tick), move->m_nTickCount, segment.start, segment.end, segment.dt, this->groundBeforeStep,
-				!!(this->player->GetPlayerPawn()->m_fFlags() & FL_ONGROUND), pos.x, pos.y, pos.z, vel.x, vel.y, vel.z);
+				!!(this->player->GetPlayerPawn()->m_fFlags() & FL_ONGROUND), pos.x, pos.y, pos.z, vel.x, vel.y, vel.z, move->m_flMaxSpeed, move->m_flForwardMove, move->m_flSideMove);
 		}
 
 		void OnStartTouchGround() override
@@ -387,11 +446,15 @@ namespace
 			return {tick, start, end, dt, valid};
 		}
 
+		bool IsWalkingDry()
+		{
+			return this->player->IsAlive() && this->player->GetMoveType() == MOVETYPE_WALK
+				&& this->player->GetPlayerPawn()->m_flWaterLevel() <= 0.5f;
+		}
+
 		bool IsWalkingOnGround()
 		{
-			auto *pawn = this->player->GetPlayerPawn();
-			return this->player->IsAlive() && this->player->GetMoveType() == MOVETYPE_WALK && pawn->m_flWaterLevel() <= 0.5f
-				&& (pawn->m_fFlags() & FL_ONGROUND);
+			return this->IsWalkingDry() && (this->player->GetPlayerPawn()->m_fFlags() & FL_ONGROUND);
 		}
 
 		void Schedule(bool network)
@@ -443,6 +506,9 @@ namespace
 
 		const int rate;
 		const Grid grid;
+		const GroundRules groundRules;
+		CVValue_t *stopSpeedValue = nullptr;
+		f32 savedStopSpeed = 0.0f;
 		LandingJumpGate landingGate;
 		AirYawSamples airYaw;
 		CEntityHandle yawPawn {};

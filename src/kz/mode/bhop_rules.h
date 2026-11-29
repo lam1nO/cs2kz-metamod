@@ -77,6 +77,18 @@ namespace KZ::bhop
 		}
 	};
 
+	struct GroundRules
+	{
+		float accelerate, friction, stopSpeed;
+		bool useWeaponAcceleration;
+		static constexpr float RunSpeed = 260.0f;
+	};
+
+	constexpr GroundRules GroundRulesForTickrate(int rate)
+	{
+		return rate == 100 ? GroundRules {5.0f, 4.0f, 75.0f, false} : GroundRules {5.5f, 5.2f, 80.0f, true};
+	}
+
 	struct AirYawCommand
 	{
 		int number = -1;
