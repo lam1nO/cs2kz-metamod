@@ -283,7 +283,7 @@ namespace KZ::bhop
 			this->triggerContacts += touches.started;
 			if (!touches.interrupted)
 			{
-				this->triggerContacts += player.triggerService->TouchLandingPushes(origin, groundEnd, hull);
+				player.triggerService->TrackLandingPushes(origin, groundEnd, hull);
 			}
 		}
 

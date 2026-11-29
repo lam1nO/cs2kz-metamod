@@ -208,7 +208,7 @@ public:
 	static bool IsNativePush(CBaseEntity *entity);
 	static bool ForwardNativePush(CBaseEntity *trigger, CBaseEntity *pawn, NativeContact phase);
 	static bool ForwardRngTrigger(CBaseEntity *toucher, CBaseEntity *touched, NativeContact phase);
-	int TouchLandingPushes(const Vector &origin, const Vector &ground, const bbox_t &bounds);
+	void TrackLandingPushes(const Vector &origin, const Vector &ground, const bbox_t &bounds);
 	void FinishGapPushContacts(bool all = false);
 	void ApplyMissedLandingPush();
 	u64 GetMissedLandingPushes() const { return this->missedLandingPushes; }

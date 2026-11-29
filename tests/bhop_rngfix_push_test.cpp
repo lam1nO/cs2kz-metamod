@@ -30,40 +30,41 @@ int main()
 	assert(!ReconcileNativePushVelocity(landed, landed, incomingPawn, incomingPawn, false, repaired));
 	assert(!ReconcileNativePushVelocity(landed, landed, incomingPawn, {std::numeric_limits<float>::infinity(), -5.0f, -163.484f}, false, repaired));
 
-	assert(!HasNativePushProjection(180.0f, 24.0f)); // ordinary movement along the push axis
-	assert(!HasNativePushProjection(180.0f, -180.0f)); // unrelated opposite movement
-	assert(HasNativePushProjection(180.0f, 179.9f)); // queued native push
 	PushContacts contacts;
 	assert(contacts.BeginGap(22, 100));
-	assert(!contacts.BeginGap(22, 100)); // once, even across input and world splits
-	assert(!contacts.NativeStart(22, false)); // promote without duplicate I/O
-	assert(!contacts.NativeStart(22, false)); // repeated callbacks stay one logical entry
-	assert(!contacts.NativeTouch(22, 100));
-	assert(contacts.NativeTouch(22, 101, true)); // steady overlapping push stays native
+	assert(!contacts.BeginGap(22, 100));
+	assert(contacts.NativeStart(22, true)); // ordinary overlap still owns the first Start
+	assert(contacts.NativeTouch(22, 100, true)); // no synthetic pulse consumes an engine Touch
+	assert(contacts.NativeTouch(22, 100, true)); // engine may deliver both native callbacks
+	assert(!contacts.BeginSynthetic(22, 101));
 	assert(contacts.NativeEnd(22));
-	assert(contacts.NativeStart(22)); // physical re-entry is a new contact
-	assert(!contacts.BeginGap(22, 102));
+	assert(contacts.NativeStart(22, true)); // a fast actual re-entry remains native
 
 	assert(contacts.BeginGap(23, 200));
-	assert(!contacts.Find(23)->NeedsEnd(200, false));
+	assert(!contacts.Find(23)->NeedsEnd(200, false)); // candidate has not sent a Start
+	assert(contacts.BeginSynthetic(23, 201));
+	assert(!contacts.BeginSynthetic(23, 201));
+	assert(!contacts.NativeStart(23, false)); // no duplicate output if native sees a near contact
+	assert(contacts.NativeTouch(23, 201, false) == false);
 	assert(contacts.Find(23)->NeedsEnd(201, false));
 	assert(!contacts.Find(23)->NeedsEnd(201, true));
+	assert(!contacts.NativeStart(23, true)); // actual overlap adopts the existing Start
+	assert(!contacts.NativeTouch(23, 201, true)); // same physical phase already issued its pulse
+	assert(contacts.NativeTouch(23, 202, true)); // subsequent continuous overlap is still native
+	assert(!contacts.Find(23)->NeedsEnd(202, false));
 	assert(contacts.NativeEnd(23));
-	assert(contacts.BeginGap(23, 203));
-	contacts.Erase(23); // one-shot removes itself
-	assert(!contacts.Find(23));
-	assert(contacts.BeginGap(0x10017, 203)); // same index, new serial
+
 	assert(contacts.BeginGap(24, 208));
-	assert(!contacts.Find(24)->ConsumeMissedPush(true, false)); // grounded or real overlap still pending
-	assert(!contacts.Find(24)->ConsumeMissedPush(false, true)); // authoritative push already queued
-	assert(!contacts.Find(24)->ConsumeMissedPush(false, false)); // determined native speed; no fallback
+	assert(contacts.NativeTouch(24, 208, true)); // actual Touch may participate even without a Start callback
+	assert(!contacts.BeginSynthetic(24, 209));
 	assert(contacts.BeginGap(25, 208));
-	assert(contacts.Find(25)->ConsumeMissedPush(false, false)); // airborne, exactly one
-	assert(!contacts.Find(25)->ConsumeMissedPush(false, false));
+	contacts.CancelMissedPushes();
+	assert(!contacts.BeginSynthetic(25, 209)); // map velocity / positional teleport wins
 	assert(contacts.BeginGap(26, 208));
-	assert(!contacts.NativeStart(26, false)); // raw start while still above the brush
-	assert(contacts.NativeTouch(26, 208, true)); // actual overlap supersedes the dry synthetic Touch
-	assert(!contacts.Find(26)->ConsumeMissedPush(false, false)); // physical contact uses native
+	assert(!contacts.BeginSynthetic(26, 210)); // expired gap cannot push after a later jump
+	contacts.Erase(26); // one-shot removal clears ownership
+	assert(!contacts.Find(26));
+	assert(contacts.BeginGap(0x1001a, 210)); // same index, new serial
 	contacts.Clear();
-	assert(!contacts.Find(0x10017));
+	assert(!contacts.Find(0x1001a));
 }
