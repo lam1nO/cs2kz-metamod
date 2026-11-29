@@ -4,6 +4,7 @@
 
 #include "kz/kz.h"
 #include "kz/mode/kz_mode.h"
+#include "kz/mode/kz_bhop.h"
 #include "kz/trigger/kz_trigger.h"
 #include "kz/global/kz_global.h"
 #include "movement/movement.h"
@@ -390,10 +391,13 @@ static_function void Mapi_OnTriggerMultipleSpawn(const EntitySpawnInfo_t *info)
 			// Check for pre-mapping api triggers for backwards compatibility.
 			if (g_mappingApi.mapApiVersion == KZ_NO_MAPAPI_VERSION)
 			{
-				if (info->m_pEntity->NameMatches("timer_startzone") || info->m_pEntity->NameMatches("timer_endzone"))
+				const bool bhop = KZ::bhop::Enabled();
+				const bool start = info->m_pEntity->NameMatches("timer_startzone") || (bhop && info->m_pEntity->NameMatches("map_start"));
+				const bool end = info->m_pEntity->NameMatches("timer_endzone") || (bhop && info->m_pEntity->NameMatches("map_end"));
+				if (start || end)
 				{
 					snprintf(trigger.zone.courseDescriptor, sizeof(trigger.zone.courseDescriptor), KZ_NO_MAPAPI_COURSE_DESCRIPTOR);
-					trigger.type = info->m_pEntity->NameMatches("timer_startzone") ? KZTRIGGER_ZONE_START : KZTRIGGER_ZONE_END;
+					trigger.type = start ? KZTRIGGER_ZONE_START : KZTRIGGER_ZONE_END;
 				}
 			}
 			break;
