@@ -1,5 +1,7 @@
 #include "kz_bhop.h"
 
+#include "bhop_rngfix_mode.h"
+
 #include "kz_mode_vnl.h"
 #include "kz/language/kz_language.h"
 #include "kz/option/kz_option.h"
@@ -156,11 +158,42 @@ namespace
 		}
 
 		void OnPhysicsSimulate() override { this->Schedule(false); }
-		void OnPhysicsSimulatePost() override { this->Schedule(true); }
+		void OnPhysicsSimulatePost() override
+		{
+			this->rngfix.RestoreTelehop(*this->player);
+			this->Schedule(true);
+		}
+
+		void OnProcessMovement() override { this->rngfix.ClearMove(); }
+
+		void OnProcessMovementPost() override
+		{
+			KZVanillaModeService::OnProcessMovementPost();
+			this->rngfix.RestoreTelehop(*this->player);
+		}
+
+		void OnTryPlayerMove(Vector *firstDest, trace_t *firstTrace, bool *surfing) override
+		{
+			if (this->airMoving)
+			{
+				this->rngfix.BeforeAirMove(*this->player, firstDest || firstTrace);
+			}
+			KZVanillaModeService::OnTryPlayerMove(firstDest, firstTrace, surfing);
+		}
+
+		void OnTryPlayerMovePost(Vector *firstDest, trace_t *firstTrace, bool *surfing) override
+		{
+			if (this->airMoving)
+			{
+				this->rngfix.AfterAirMove(*this->player);
+			}
+			this->ApplyAirTriggerPath(this->rngfix.Current(*this->player));
+		}
 
 		void Reset() override
 		{
 			KZVanillaModeService::Reset();
+			this->rngfix.Reset();
 			this->landingGate.Clear();
 			this->airYaw.Clear();
 			this->withinWalkStep = false;
@@ -248,6 +281,7 @@ namespace
 		void OnFullWalkMove(bool &) override
 		{
 			const auto segment = this->GetSegment();
+			this->rngfix.BeginMove(*this->player, segment);
 			this->withinWalkStep = segment.valid;
 			if (segment.valid)
 			{
@@ -375,7 +409,10 @@ namespace
 				this->landingGate.RecordLanding(segment, this->player->IsButtonPressed(IN_JUMP, true));
 				this->landingPawn = this->player->GetPlayerPawn()->GetRefEHandle();
 			}
-			KZVanillaModeService::OnStartTouchGround();
+			if (!this->rngfix.Land(*this->player))
+			{
+				KZVanillaModeService::OnStartTouchGround();
+			}
 		}
 
 		void OnStopTouchGround() override
@@ -397,6 +434,7 @@ namespace
 
 		void OnTeleport(const Vector *position, const QAngle *angles, const Vector *velocity) override
 		{
+			this->rngfix.Teleport(*this->player, position, velocity);
 			if (position || angles || velocity)
 			{
 				this->airYaw.Clear();
@@ -411,6 +449,7 @@ namespace
 
 		void OnChangeMoveType(MoveType_t) override
 		{
+			this->rngfix.Reset();
 			this->landingGate.Clear();
 			this->airYaw.Clear();
 			this->withinWalkStep = false;
@@ -429,6 +468,7 @@ namespace
 				this->rate, this->segments, this->alignedStarts, this->crossedBoundaries, this->invalidSegments,
 				this->scheduled, this->slotsFull, this->observedTime, this->airBudgets, this->skippedAirCalls,
 				this->airGaps, this->gatedJumpCalls, this->offGridLandingChecks, this->takeoffs);
+			this->rngfix.Print(*this->player);
 		}
 
 	private:
@@ -513,6 +553,7 @@ namespace
 		CVValue_t *stopSpeedValue = nullptr;
 		f32 savedStopSpeed = 0.0f;
 		LandingJumpGate landingGate;
+		BhopRngFix rngfix;
 		AirYawSamples airYaw;
 		CEntityHandle yawPawn {};
 		u32 lastConsumedAngleChange = 0;

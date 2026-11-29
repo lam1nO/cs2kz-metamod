@@ -10,6 +10,8 @@
 #include "utils/utils.h"
 #include "sdk/navphysicsinterface.h"
 
+#include <utility>
+
 void KZTriggerService::Reset()
 {
 	this->triggerTrackers.RemoveAll();
@@ -156,29 +158,68 @@ void KZTriggerService::OnTeleport()
 	}
 }
 
-void KZTriggerService::TouchTriggersAlongPath(const Vector &start, const Vector &end, const bbox_t &bounds)
+KZTriggerService::SweptTouches KZTriggerService::TouchTriggersAlongPath(const Vector &start, const Vector &end, const bbox_t &bounds,
+	bool stopOnDiscontinuity, bool deferSweptEnd)
 {
 	if (!this->player->IsAlive() || this->player->GetCollisionGroup() != KZ_COLLISION_GROUP_STANDARD)
 	{
-		return;
+		return {};
 	}
 	CTraceFilterHitAllTriggers filter;
 	trace_t tr;
 	Ray_t ray(bounds.mins, bounds.maxs);
 	INavPhysicsInterface::TraceShape(ray, start, end, &filter, &tr);
+	SweptTouches result;
 	FOR_EACH_VEC(filter.hitTriggerHandles, i)
 	{
 		CEntityHandle handle = filter.hitTriggerHandles[i];
 		CBaseTrigger *trigger = dynamic_cast<CBaseTrigger *>(GameEntitySystem()->GetEntityInstance(handle));
-		if (!trigger || !KZTriggerService::IsValidTrigger(trigger))
+		if (!trigger || !KZTriggerService::IsValidTrigger(trigger) || this->GetTriggerTracker(trigger))
 		{
 			continue;
 		}
-		if (!this->GetTriggerTracker(trigger))
+		if (!stopOnDiscontinuity)
 		{
 			this->StartTouch(trigger);
+			continue;
+		}
+
+		// A landing sweep belongs to this pawn and this path only. Map outputs
+		// can move the pawn or set a speed before the next trigger is visited.
+		auto *pawn = this->player->GetPlayerPawn();
+		if (!pawn || !trigger->PassesTriggerFilters(pawn))
+		{
+			continue;
+		}
+		const auto owner = pawn->GetRefEHandle();
+		const Vector pawnVelocity = pawn->m_vecAbsVelocity();
+		const Vector baseVelocity = pawn->m_vecBaseVelocity();
+		const auto teleport = this->player->GetLastTeleportTime();
+		Vector origin, velocity;
+		this->player->GetOrigin(&origin);
+		this->player->GetVelocity(&velocity);
+		this->StartTouch(trigger);
+		pawn = this->player->GetPlayerPawn();
+		Vector newOrigin, newVelocity;
+		this->player->GetOrigin(&newOrigin);
+		this->player->GetVelocity(&newVelocity);
+		result.interrupted = !pawn || pawn->GetRefEHandle() != owner || !this->player->IsAlive() || newOrigin != origin
+			|| newVelocity != velocity || pawn->m_vecAbsVelocity() != pawnVelocity || pawn->m_vecBaseVelocity() != baseVelocity
+			|| this->player->GetLastTeleportTime() != teleport;
+		if (GameEntitySystem()->GetEntityInstance(handle) == trigger)
+		{
+			if (auto *tracker = this->GetTriggerTracker(trigger))
+			{
+				++result.started;
+				tracker->deferSweptEnd = deferSweptEnd && !result.interrupted;
+			}
+		}
+		if (result.interrupted)
+		{
+			break;
 		}
 	}
+	return result;
 }
 
 void KZTriggerService::UpdateTriggerTouchList()
@@ -225,7 +266,9 @@ void KZTriggerService::UpdateTriggerTouchList()
 			this->triggerTrackers.Remove(i);
 			continue;
 		}
-		if (!filter.hitTriggerHandles.HasElement(handle))
+		// The airborne sweep can already touch a thin trigger that the
+		// next CategorizePosition will also reach through the landing gap.
+		if (this->triggerTrackers[i].ShouldEndMissingSweep(filter.hitTriggerHandles.HasElement(handle)))
 		{
 			this->EndTouch(trigger);
 		}
@@ -382,6 +425,23 @@ KZTriggerService::TriggerTouchTracker *KZTriggerService::GetTriggerTracker(CBase
 	return nullptr;
 }
 
+namespace
+{
+	class TeleportTouchScope
+	{
+	public:
+		TeleportTouchScope(bool &active, CBaseTrigger *trigger)
+			: active(active), previous(std::exchange(active, V_stricmp(trigger->GetClassname(), "trigger_teleport") == 0))
+		{
+		}
+		~TeleportTouchScope() { this->active = this->previous; }
+
+	private:
+		bool &active;
+		bool previous;
+	};
+}
+
 void KZTriggerService::StartTouch(CBaseTrigger *trigger)
 {
 	// Can't touch nothing.
@@ -418,8 +478,11 @@ void KZTriggerService::StartTouch(CBaseTrigger *trigger)
 
 	// Handle changes in origin and velocity due to this event.
 	this->UpdatePreTouchData();
-	hooks::CallOriginalStartTouch(trigger, pawn);
-	hooks::CallOriginalStartTouch(pawn, pawn);
+	{
+		TeleportTouchScope teleportTouch(this->executingTeleportTouch, trigger);
+		hooks::CallOriginalStartTouch(trigger, pawn);
+		hooks::CallOriginalStartTouch(pawn, pawn);
+	}
 	tracker->startedTouch = true;
 	this->OnTriggerStartTouchPost(trigger, *tracker);
 	// Call UpdatePlayerPostTouch here because UpdatePlayerStartTouch will be run inside Touch later anyway.
@@ -455,8 +518,11 @@ void KZTriggerService::Touch(CBaseTrigger *trigger, bool silent)
 	if (shouldTouch)
 	{
 		this->UpdatePreTouchData();
-		hooks::CallOriginalTouch(trigger, pawn);
-		hooks::CallOriginalTouch(pawn, trigger);
+		{
+			TeleportTouchScope teleportTouch(this->executingTeleportTouch, trigger);
+			hooks::CallOriginalTouch(trigger, pawn);
+			hooks::CallOriginalTouch(pawn, trigger);
+		}
 		if (!silent)
 		{
 			tracker->touchedThisTick = true;

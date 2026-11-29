@@ -223,6 +223,7 @@ public:
 	void UpdatePlayerModelAlpha();
 	// Teleport checking, used for multiple services
 	virtual bool JustTeleported(f32 threshold = KZ_RECENT_TELEPORT_THRESHOLD);
+	f64 GetLastTeleportTime() const { return this->lastTeleportTime; }
 	// Triggerfix stuff
 
 	// Hit all triggers from start to end with the specified bounds,

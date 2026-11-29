@@ -15,3 +15,7 @@ When estimating an air-step yaw between adjacent CS2 commands, use only the obse
 # BHop Auto ground movement
 
 CSS100 follows measured SourceJump Normal ground settings (acceleration 5, friction 4, stopspeed 75). GO128 uses Valve ground defaults (5.5, 5.2, 80 and weapon acceleration). Both use the Shavit Normal static base runspeed of 260 for dry walking. Set the base speed before native gait modifiers. Preserve native friction, collision, slow walk, duck, water, ladder, spectator and jump checks. Scope the stopspeed override to the native friction call and replicate the profile value to the affected client alone. Match a straight run from rest, brake/release and both weapon-independent top speed and any profile-specific weapon acceleration before claiming full Source 1 equivalence.
+
+# BHop Auto RNGFix
+
+Keep all five BHop RNGFix policies inside the mode, using the existing KZ movement and trigger hooks. Require actual walkable hull support before rewinding an edge. Keep native categorize, jump input and perf classification. Downhill gain requires a collisionless landing and stable base velocity, with engine Z preserved. An airborne sweep can hold a new contact through its first overlap check so the landing gap does not emit a second StartTouch. Stop sweeping the previous path on a real map teleport or velocity change. Telehop requires a plain trigger_teleport in the same movement step with stable owner, destination, velocity and carry. Preserve deliberate teleports, the existing contact registry and replay bots. Surf stair sliding belongs to surf.

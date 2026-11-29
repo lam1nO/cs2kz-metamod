@@ -53,8 +53,11 @@ class KZVanillaModeService : public KZModeService
 
 	static_assert(KZ_ARRAYSIZE(modeCvarValues) == MODECVAR_COUNT, "Array modeCvarValues length is not the same as MODECVAR_COUNT!");
 
-	// Keep track of TryPlayerMove path for triggerfixing.
+protected:
 	bool airMoving {};
+	void ApplyAirTriggerPath(bool protectLanding = false);
+
+private:
 	CUtlVector<Vector> tpmTriggerFixOrigins;
 
 public:

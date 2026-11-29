@@ -1,4 +1,5 @@
 #include "kz_mode_vnl.h"
+#include "kz/trigger/kz_trigger.h"
 #include "utils/interfaces.h"
 #include "sdk/usercmd.h"
 #include "sdk/tracefilter.h"
@@ -361,6 +362,11 @@ void KZVanillaModeService::OnTryPlayerMove(Vector *pFirstDest, trace_t *pFirstTr
 
 void KZVanillaModeService::OnTryPlayerMovePost(Vector *pFirstDest, trace_t *pFirstTrace, bool *bIsSurfing)
 {
+	this->ApplyAirTriggerPath();
+}
+
+void KZVanillaModeService::ApplyAirTriggerPath(bool protectLanding)
+{
 	if (this->airMoving)
 	{
 		if (this->tpmTriggerFixOrigins.Count() > 1)
@@ -371,7 +377,19 @@ void KZVanillaModeService::OnTryPlayerMovePost(Vector *pFirstDest, trace_t *pFir
 			this->player->GetBBoxBounds(&bounds, &offset);
 			for (int i = 0; i < this->tpmTriggerFixOrigins.Count() - 1; i++)
 			{
-				this->player->TouchTriggersAlongPath(this->tpmTriggerFixOrigins[i], this->tpmTriggerFixOrigins[i + 1], bounds);
+				const auto &start = this->tpmTriggerFixOrigins[i];
+				const auto &end = this->tpmTriggerFixOrigins[i + 1];
+				if (protectLanding)
+				{
+					if (this->player->triggerService->TouchTriggersAlongPath(start, end, bounds, true, true).interrupted)
+					{
+						break;
+					}
+				}
+				else
+				{
+					this->player->TouchTriggersAlongPath(start, end, bounds);
+				}
 			}
 		}
 		this->player->UpdateTriggerTouchList();
