@@ -38,24 +38,40 @@ namespace KZ::bhop
 			return (units / step + 1) * step;
 		}
 
+		// The engine stores forced deadlines as float seconds. Compare an observed
+		// segment with that same representation, including its rounding on long maps.
+		static float Deadline(std::int64_t units)
+		{
+			return static_cast<float>(units / 3200.0);
+		}
+
+		static double ObservedTime(std::int64_t tick, double fraction)
+		{
+			return (tick + fraction) * WorldTickInterval;
+		}
+
 		std::int64_t Window(std::int64_t tick, double fraction) const
 		{
-			return (tick * UnitsPerWorldTick + static_cast<std::int64_t>(std::floor(fraction * UnitsPerWorldTick + 0.005))) / step;
+			const auto time = ObservedTime(tick, fraction);
+			auto window = static_cast<std::int64_t>(std::floor(time * 3200 / step));
+			if (time + 1e-8 >= Deadline((window + 1) * step))
+				return window + 1;
+			if (time + 1e-8 < Deadline(window * step))
+				return window - 1;
+			return window;
 		}
 
 		bool IsBoundary(std::int64_t tick, double fraction) const
 		{
-			const double units = fraction * UnitsPerWorldTick;
-			const auto rounded = std::llround(units);
-			return std::abs(rounded - units) <= 0.005 && (tick * UnitsPerWorldTick + rounded) % step == 0;
+			const auto time = ObservedTime(tick, fraction);
+			const auto nearest = std::llround(time * 3200 / step);
+			return std::abs(time - Deadline(nearest * step)) <= 1e-8;
 		}
 
 		int BoundariesInside(std::int64_t tick, double start, double end) const
 		{
-			const auto base = tick * UnitsPerWorldTick;
-			const auto first = Window(tick, start) + 1;
-			const auto last = static_cast<std::int64_t>(std::ceil((base + end * UnitsPerWorldTick - 0.005) / step)) - 1;
-			return last >= first ? static_cast<int>(last - first + 1) : 0;
+			const auto count = Window(tick, end) - Window(tick, start) - int(IsBoundary(tick, end));
+			return count > 0 ? static_cast<int>(count) : 0;
 		}
 	};
 

@@ -25,11 +25,30 @@ int main()
 				const auto base = tick * UnitsPerWorldTick;
 				for (auto mark = grid.NextAfter(base); mark <= base + UnitsPerWorldTick; mark += grid.step)
 				{
-					assert(grid.IsBoundary(tick, double(mark - base) / UnitsPerWorldTick));
+					const auto fraction = (Grid::Deadline(mark) - tick / 64.0) * 64.0;
+					assert(grid.IsBoundary(tick, fraction));
+					assert(grid.Window(tick, fraction) == mark / grid.step);
 					++count;
 				}
 			}
 			assert(count == rate / 4);
+		}
+	}
+
+	for (int seconds : {32, 64, 256, 4096, 14400})
+	{
+		for (int rate : {100, 128})
+		{
+			const Grid grid(rate);
+			for (auto window = seconds * rate; window < (seconds + 1) * rate; ++window)
+			{
+				const double time = Grid::Deadline(window * grid.step);
+				const auto tick = static_cast<std::int64_t>(std::floor(time * 64));
+				const auto fraction = time * 64 - tick;
+				assert(grid.IsBoundary(tick, fraction));
+				assert(grid.Window(tick, fraction) == window);
+				assert(grid.Window(tick, fraction - 0.001) == window - 1);
+			}
 		}
 	}
 

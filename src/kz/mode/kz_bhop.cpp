@@ -254,7 +254,7 @@ namespace
 				{
 					continue; // the engine already ends a step here
 				}
-				const auto when = static_cast<f32>(mark / 3200.0);
+				const auto when = Grid::Deadline(mark);
 				int freeSlot = -1;
 				bool exists = false;
 				for (size_t i = 0; i < this->slots.size(); ++i)
