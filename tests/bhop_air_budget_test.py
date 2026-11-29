@@ -86,7 +86,12 @@ struct MovementServices {
     std::array<float, 4> m_arrForceSubtickMoveWhen {};
     void SetForcedSubtickMove(std::size_t index, float when) { m_arrForceSubtickMoveWhen[index] = when; }
 };
+struct TriggerService {
+    void FinishGapPushContacts(bool) {}
+};
 struct Player {
+    TriggerService triggers;
+    TriggerService *triggerService = &triggers;
     MoveData *currentMoveData = nullptr;
     Pawn pawn;
     MovementServices services;

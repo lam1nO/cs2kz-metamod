@@ -23,6 +23,7 @@
 #include "sdk/steamnetworkingsockets.h"
 
 #include "kz/kz.h"
+#include "kz/mode/kz_bhop.h"
 #include "kz/beam/kz_beam.h"
 #include "kz/hud/kz_hud.h"
 #include "kz/hud/layout/gsmenu.h"
@@ -106,6 +107,10 @@ CUtlVector<TraceHistory> traceHistory;
 static KHook::Return<void> StartTouchPre(CBaseEntity *pThis, CBaseEntity *pOther)
 {
 	VPROF_BUDGET(__func__, "CS2KZ");
+	if (!KZTriggerService::ForwardNativePush(pThis, pOther, KZTriggerService::NativePush::Start))
+	{
+		return {KHook::Action::Supersede};
+	}
 	if (KZTriggerService::IsManagedByTriggerService(pThis, pOther) && !g_KZPlugin.simulatingPhysics)
 	{
 		return {KHook::Action::Supersede};
@@ -128,6 +133,10 @@ static KHook::Virtual<CBaseEntity, void, CBaseEntity *> startTouchHook(StartTouc
 static KHook::Return<void> TouchPre(CBaseEntity *pThis, CBaseEntity *pOther)
 {
 	VPROF_BUDGET(__func__, "CS2KZ");
+	if (!KZTriggerService::ForwardNativePush(pThis, pOther, KZTriggerService::NativePush::Touch))
+	{
+		return {KHook::Action::Supersede};
+	}
 	// If it's a player touching trigger_push, we still need to disable jumpstats.
 	KZPlayer *player = nullptr;
 	if (KZ_STREQI(pThis->GetClassname(), "trigger_push") && KZ_STREQI(pOther->GetClassname(), "player"))
@@ -164,6 +173,10 @@ static KHook::Virtual<CBaseEntity, void, CBaseEntity *> touchHook(TouchPre, Touc
 static KHook::Return<void> EndTouchPre(CBaseEntity *pThis, CBaseEntity *pOther)
 {
 	VPROF_BUDGET(__func__, "CS2KZ");
+	if (!KZTriggerService::ForwardNativePush(pThis, pOther, KZTriggerService::NativePush::End))
+	{
+		return {KHook::Action::Supersede};
+	}
 	if (KZTriggerService::IsManagedByTriggerService(pThis, pOther) && !g_KZPlugin.simulatingPhysics)
 	{
 		return {KHook::Action::Supersede};
@@ -1742,7 +1755,8 @@ void hooks::Cleanup()
 // ============================================================
 void hooks::AddEntityHooks(CBaseEntity *entity)
 {
-	if (KZTriggerService::IsValidTrigger(entity) || !V_stricmp(entity->GetClassname(), "player"))
+	if (KZTriggerService::IsValidTrigger(entity) || (KZ::bhop::Enabled() && KZTriggerService::IsNativePush(entity))
+		|| !V_stricmp(entity->GetClassname(), "player"))
 	{
 		startTouchHook.Add(entity);
 		touchHook.Add(entity);
@@ -1757,12 +1771,13 @@ void hooks::AddEntityHooks(CBaseEntity *entity)
 
 void hooks::RemoveEntityHooks(CBaseEntity *entity)
 {
-	if (KZTriggerService::IsValidTrigger(entity) || !V_stricmp(entity->GetClassname(), "player"))
+	if (KZTriggerService::IsValidTrigger(entity) || KZTriggerService::IsNativePush(entity)
+		|| !V_stricmp(entity->GetClassname(), "player"))
 	{
 		startTouchHook.Remove(entity);
 		touchHook.Remove(entity);
 		endTouchHook.Remove(entity);
-		if (!KZTriggerService::IsValidTrigger(entity))
+		if (KZ_STREQI(entity->GetClassname(), "player"))
 		{
 			teleportHook.Remove(entity);
 		}
@@ -1780,12 +1795,16 @@ void EntListener::OnEntitySpawned(CEntityInstance *pEntity)
 		hooks::AddEntityHooks(static_cast<CBaseEntity *>(pEntity));
 		KZ::mapapi::CheckEndTimerTrigger((CBaseTrigger *)pEntity);
 	}
+	else if (KZ::bhop::Enabled() && KZTriggerService::IsNativePush(static_cast<CBaseEntity *>(pEntity)))
+	{
+		hooks::AddEntityHooks(static_cast<CBaseEntity *>(pEntity));
+	}
 }
 
 void EntListener::OnEntityDeleted(CEntityInstance *pEntity)
 {
 	auto *entity = static_cast<CBaseEntity *>(pEntity);
-	if (KZTriggerService::IsValidTrigger(entity))
+	if (KZTriggerService::IsValidTrigger(entity) || KZTriggerService::IsNativePush(entity))
 	{
 		hooks::RemoveEntityHooks(entity);
 	}

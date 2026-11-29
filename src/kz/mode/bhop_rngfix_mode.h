@@ -13,16 +13,16 @@ namespace KZ::bhop
 		void Reset();
 		void ClearMove();
 		void BeginMove(KZPlayer &player, const MovementSegment &segment);
-		void BeforeAirMove(KZPlayer &player, bool hasEngineTrace);
+		void BeforeAirMove(KZPlayer &player, bool hasFirstDest, bool hasFirstTrace);
 		void AfterAirMove(KZPlayer &player);
 		bool Land(KZPlayer &player);
 		void Teleport(KZPlayer &player, const Vector *position, const Vector *velocity);
 		void RestoreTelehop(KZPlayer &player);
 		void Print(KZPlayer &player) const;
 		bool Current(KZPlayer &player) const;
+		static bool Eligible(KZPlayer &player);
 
 	private:
-		bool Eligible(KZPlayer &player) const;
 
 		struct AirMove
 		{
@@ -38,5 +38,6 @@ namespace KZ::bhop
 		RngTelehopCandidate<Vector> pending;
 		uint64_t process = 0;
 		uint64_t uphillFixes = 0, edgeFixes = 0, downhillFixes = 0, triggerContacts = 0, telehopFixes = 0;
+		uint64_t predictedContacts = 0, suppliedDestinations = 0, suppliedTraces = 0, plainTeleports = 0;
 	};
 }

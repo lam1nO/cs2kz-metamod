@@ -7,12 +7,14 @@ root = Path(__file__).resolve().parents[1]
 trigger = root / "src/kz/trigger"
 source = (trigger / "kz_trigger.cpp").read_text()
 header = (trigger / "kz_trigger.h").read_text()
+history = source[source.index("bool KZTriggerService::WasRngContactEnded"):source.index("KZTriggerService::SweptTouches KZTriggerService::TouchTriggersAlongPath")]
 start = source.index("KZTriggerService::SweptTouches KZTriggerService::TouchTriggersAlongPath")
 sweep = source[start:source.index("\n}\n", start) + 2]
 start = header.index("bool ShouldEndMissingSweep(")
 grace = header[start:header.index("\n\t\t}", start) + 4]
 
 setup = r'''
+#include <algorithm>
 #include <array>
 #include <cassert>
 #include <utility>
@@ -23,6 +25,18 @@ struct Vector {
     bool operator!=(const Vector &other) const { return x != other.x || y != other.y || z != other.z; }
 };
 using CEntityHandle = unsigned;
+struct TickGlobals { int tickcount = 10; };
+struct Utils {
+    TickGlobals globals;
+    TickGlobals *GetServerGlobals() { return &globals; }
+} utils;
+Utils *g_pKZUtils = &utils;
+struct ContactHandles {
+    std::vector<CEntityHandle> handles;
+    bool HasElement(CEntityHandle handle) const { return std::find(handles.begin(), handles.end(), handle) != handles.end(); }
+    void AddToTail(CEntityHandle handle) { handles.push_back(handle); }
+    void RemoveAll() { handles.clear(); }
+};
 constexpr int KZ_COLLISION_GROUP_STANDARD = 0;
 struct bbox_t { Vector mins, maxs; };
 struct Ray_t { Ray_t(Vector, Vector) {} };
@@ -36,7 +50,7 @@ struct Pawn {
 };
 struct CBaseEntity { virtual ~CBaseEntity() = default; };
 struct CBaseTrigger : CBaseEntity {
-    bool blocked = false, movesPawn = false;
+    bool blocked = false, movesPawn = false, clips = true;
     CEntityHandle id;
     explicit CBaseTrigger(CEntityHandle handle) : id(handle) {}
     bool PassesTriggerFilters(const Pawn *) const { return !blocked; }
@@ -77,7 +91,13 @@ struct KZTriggerService {
     Player *player;
     std::array<bool, 2> started {};
     std::array<Tracker, 2> trackers {};
+    bool WasRngContactEnded(CEntityHandle trigger, CEntityHandle pawn) const;
+    void RememberRngContactEnd(CEntityHandle trigger, CEntityHandle pawn);
+    ContactHandles rngEndedContacts {};
+    CEntityHandle rngEndedPawn = 0;
+    int rngEndedTick = 0;
     static bool IsValidTrigger(CBaseTrigger *) { return true; }
+    static bool ClipsRngTrigger(CBaseTrigger *trigger, const Vector &, const Vector &, const bbox_t &) { return trigger->clips; }
     Tracker *GetTriggerTracker(CBaseTrigger *trigger) {
         return started[trigger->id] ? &trackers[trigger->id] : nullptr;
     }
@@ -112,8 +132,29 @@ int main() {
     assert(!teleports.started[1]); // no old-path contact after a teleport
     assert(teleports.trackers[0].ShouldEndMissingSweep(false));
 
-    KZTriggerService ordinary {&player};
+    KZTriggerService protectedPath {&player};
     entities.triggers[0].movesPawn = false;
+    entities.triggers[0].clips = false;
+    assert(protectedPath.TouchTriggersAlongPath({}, {}, {}, true, false).started == 1);
+    assert(!protectedPath.started[0] && protectedPath.started[1]);
+
+    KZTriggerService overlapThenSweep {&player};
+    entities.triggers[0].clips = true;
+    overlapThenSweep.StartTouch(&entities.triggers[0]); // ordinary overlap
+    overlapThenSweep.started[0] = false;
+    overlapThenSweep.RememberRngContactEnd(0, player.pawn.id);
+    assert(!overlapThenSweep.WasRngContactEnded(0, player.pawn.id + 1));
+    assert(!overlapThenSweep.WasRngContactEnded(0x10000, player.pawn.id)); // reused entity index
+    assert(overlapThenSweep.TouchTriggersAlongPath({}, {}, {}, true, false).started == 1);
+    assert(!overlapThenSweep.started[0]); // no synthetic restart in the same tick
+    assert(!overlapThenSweep.TouchTriggersAlongPath({}, {}, {}, false, false).interrupted);
+    assert(overlapThenSweep.started[0]); // normal touch still allows re-entry
+    overlapThenSweep.started[0] = false;
+    ++utils.globals.tickcount;
+    assert(overlapThenSweep.TouchTriggersAlongPath({}, {}, {}, true, false).started == 1);
+    assert(overlapThenSweep.started[0]); // protected contact is allowed in the next world tick
+
+    KZTriggerService ordinary {&player};
     assert(!ordinary.TouchTriggersAlongPath({}, {}, {}, false, false).interrupted);
     assert(ordinary.started[0] && ordinary.started[1]);
     assert(ordinary.trackers[0].ShouldEndMissingSweep(false)); // other modes keep their behavior
@@ -123,6 +164,6 @@ int main() {
 with tempfile.TemporaryDirectory(prefix="bhop-rngfix-trigger-") as directory:
     case = Path(directory) / "test.cpp"
     binary = case.with_suffix("")
-    case.write_text(setup + sweep + cases)
+    case.write_text(setup + history + sweep + cases)
     subprocess.run(["c++", "-std=c++17", "-Wall", "-Wextra", "-Werror", str(case), "-o", str(binary)], check=True)
     subprocess.run([str(binary)], check=True)

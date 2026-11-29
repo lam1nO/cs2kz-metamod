@@ -1,6 +1,7 @@
 #pragma once
 
 #include "kz/kz.h"
+#include "bhop_push_contacts.h"
 #include "sdk/entity/ctriggermultiple.h"
 
 #include <utility>
@@ -95,6 +96,16 @@ private:
 	Vector preTouchOrigin;
 	Vector preTouchVelocity;
 	bool executingTeleportTouch = false;
+	CEntityHandle pushContactPawn {};
+	KZ::bhop::PushContacts pushContacts;
+
+	void BindPushContacts(CCSPlayerPawn *pawn);
+	CUtlVector<CEntityHandle> rngEndedContacts;
+	CEntityHandle rngEndedPawn {};
+	int rngEndedTick {};
+	bool WasRngContactEnded(CEntityHandle trigger, CEntityHandle pawn) const;
+	void RememberRngContactEnd(CEntityHandle trigger, CEntityHandle pawn);
+	static bool ClipsRngTrigger(CBaseTrigger *trigger, const Vector &start, const Vector &end, const bbox_t &bounds);
 
 	// OnTriggerStartTouchPre is an exception as the touch tracker might not exist yet.
 	bool OnTriggerStartTouchPre(CBaseTrigger *trigger);
@@ -174,7 +185,7 @@ public:
 	void OnProcessMovementPost();
 
 	void OnStopTouchGround();
-	void OnTeleport();
+	void OnTeleport(bool positionChanged);
 
 	// Touchlist related functions (public)
 
@@ -184,6 +195,13 @@ public:
 	SweptTouches TouchTriggersAlongPath(const Vector &start, const Vector &end, const bbox_t &bounds, bool stopOnDiscontinuity = false,
 		bool deferSweptEnd = false);
 	bool IsExecutingTeleportTouch() const { return this->executingTeleportTouch; }
+
+	// Only the BHop landing gap can introduce a synthetic native push contact.
+	enum class NativePush { Start, Touch, End };
+	static bool IsNativePush(CBaseEntity *entity);
+	static bool ForwardNativePush(CBaseEntity *trigger, CBaseEntity *pawn, NativePush phase);
+	int TouchLandingPushes(const Vector &origin, const Vector &ground, const bbox_t &bounds);
+	void FinishGapPushContacts(bool all = false);
 
 	// Update the list of triggers that the player is touching, and call StartTouch/EndTouch appropriately.
 	void UpdateTriggerTouchList();

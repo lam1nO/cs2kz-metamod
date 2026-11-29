@@ -242,6 +242,7 @@ def configure_main(sdk_target, sdk, cxx):
     os.path.join(builder.sourcePath, 'src', 'kz', 'mappingapi', 'kz_mappingapi.cpp'),
     os.path.join(builder.sourcePath, 'src', 'kz', 'trigger', 'callbacks.cpp'),
     os.path.join(builder.sourcePath, 'src', 'kz', 'trigger', 'kz_trigger.cpp'),
+    os.path.join(builder.sourcePath, 'src', 'kz', 'trigger', 'bhop_push.cpp'),
     os.path.join(builder.sourcePath, 'src', 'kz', 'trigger', 'mapping_api.cpp'),
     os.path.join(builder.sourcePath, 'src', 'kz', 'zones', 'kz_zones.cpp'),
     os.path.join(builder.sourcePath, 'src', 'kz', 'zones', 'kz_zones_editor.cpp'),

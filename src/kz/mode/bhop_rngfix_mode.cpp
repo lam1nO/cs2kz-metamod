@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Source2 integration of rio/jason-e RNGFix at 9831d25e (see bhop_rngfix.h).
 #include "bhop_rngfix_mode.h"
+#include "kz_bhop.h"
 
 #include "kz/mode/kz_mode.h"
 #include "kz/noclip/kz_noclip.h"
@@ -95,7 +96,7 @@ namespace KZ::bhop
 		this->pending.Clear();
 	}
 
-	bool BhopRngFix::Eligible(KZPlayer &player) const
+	bool BhopRngFix::Eligible(KZPlayer &player)
 	{
 		auto *pawn = player.GetPlayerPawn();
 		if (!rngEnabled.Get() || !pawn || player.IsFakeClient() || !player.IsAlive() || player.GetMoveType() != MOVETYPE_WALK
@@ -133,7 +134,7 @@ namespace KZ::bhop
 		++this->process;
 	}
 
-	void BhopRngFix::BeforeAirMove(KZPlayer &player, bool hasEngineTrace)
+	void BhopRngFix::BeforeAirMove(KZPlayer &player, bool hasFirstDest, bool hasFirstTrace)
 	{
 		if (!this->Current(player) || this->air.valid)
 		{
@@ -175,7 +176,10 @@ namespace KZ::bhop
 			return;
 		}
 		this->air.predicted = collision.m_flFraction < 1.0f;
-		if (!this->air.predicted || hasEngineTrace)
+		this->predictedContacts += this->air.predicted;
+		this->suppliedDestinations += this->air.predicted && hasFirstDest;
+		this->suppliedTraces += this->air.predicted && hasFirstTrace;
+		if (!this->air.predicted || hasFirstDest || hasFirstTrace)
 		{
 			return;
 		}
@@ -266,6 +270,10 @@ namespace KZ::bhop
 		if (ground.m_flFraction > 0.0f)
 		{
 			this->triggerContacts += touches.started;
+			if (!touches.interrupted)
+			{
+				this->triggerContacts += player.triggerService->TouchLandingPushes(origin, groundEnd, hull);
+			}
 		}
 
 		// Trigger effects run before gain. Map velocity, origin and carry win.
@@ -294,6 +302,7 @@ namespace KZ::bhop
 		this->pending.Clear();
 		if (position && this->Current(player) && player.triggerService->IsExecutingTeleportTouch())
 		{
+			this->plainTeleports += velocity == nullptr;
 			const bool sequential = this->teleports.Register(static_cast<uint64_t>(this->segment.tick) + 1);
 			if (!velocity && this->air.valid && this->air.gravity > 0.0f)
 			{
@@ -338,13 +347,21 @@ namespace KZ::bhop
 	void BhopRngFix::Print(KZPlayer &player) const
 	{
 		const bool eligible = this->Eligible(player);
-		constexpr auto format = "[bhop] rngfix eligible=%d downhill=%llu uphill=%llu edge=%llu triggerjump=%llu telehop=%llu\n";
+		constexpr auto format = "[bhop] rngfix eligible=%d downhill=%llu uphill=%llu edge=%llu triggerjump=%llu telehop=%llu rate=%d\n";
 		const auto downhill = static_cast<unsigned long long>(this->downhillFixes);
 		const auto uphill = static_cast<unsigned long long>(this->uphillFixes);
 		const auto edge = static_cast<unsigned long long>(this->edgeFixes);
 		const auto trigger = static_cast<unsigned long long>(this->triggerContacts);
 		const auto telehop = static_cast<unsigned long long>(this->telehopFixes);
-		player.PrintConsole(false, false, format, eligible, downhill, uphill, edge, trigger, telehop);
-		META_CONPRINTF(format, eligible, downhill, uphill, edge, trigger, telehop);
+		const int tickrate = PlayerTickrate(&player);
+		player.PrintConsole(false, false, format, eligible, downhill, uphill, edge, trigger, telehop, tickrate);
+		META_CONPRINTF(format, eligible, downhill, uphill, edge, trigger, telehop, tickrate);
+		constexpr auto predictions = "[bhop] rngfix predicted=%llu first_dest=%llu first_trace=%llu plain_teleports=%llu\n";
+		const auto predicted = static_cast<unsigned long long>(this->predictedContacts);
+		const auto firstDest = static_cast<unsigned long long>(this->suppliedDestinations);
+		const auto firstTrace = static_cast<unsigned long long>(this->suppliedTraces);
+		const auto plain = static_cast<unsigned long long>(this->plainTeleports);
+		player.PrintConsole(false, false, predictions, predicted, firstDest, firstTrace, plain);
+		META_CONPRINTF(predictions, predicted, firstDest, firstTrace, plain);
 	}
 }

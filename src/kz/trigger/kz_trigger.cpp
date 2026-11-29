@@ -4,6 +4,8 @@
 #include "kz/jumpstats/kz_jumpstats.h"
 #include "kz/language/kz_language.h"
 #include "kz/mode/kz_mode.h"
+#include "kz/mode/bhop_rngfix_mode.h"
+#include "kz/mode/kz_bhop.h"
 #include "kz/style/kz_style.h"
 #include "kz/timer/kz_timer.h"
 #include "kz/noclip/kz_noclip.h"
@@ -15,6 +17,10 @@
 void KZTriggerService::Reset()
 {
 	this->triggerTrackers.RemoveAll();
+	this->pushContacts.Clear();
+	this->pushContactPawn = {};
+	this->rngEndedContacts.RemoveAll();
+	this->rngEndedPawn = {};
 	this->modifiers = {};
 	this->lastModifiers = {};
 	this->antiBhopActive = {};
@@ -52,6 +58,7 @@ void KZTriggerService::OnPhysicsSimulatePost()
 {
 	this->player->UpdateTriggerTouchList();
 	this->TouchAll();
+	this->FinishGapPushContacts();
 	/*
 		NOTE:
 		1. To prevent multiplayer bugs, make sure that all of these cvars are part of the mode convars.
@@ -147,14 +154,68 @@ void KZTriggerService::OnStopTouchGround()
 	}
 }
 
-void KZTriggerService::OnTeleport()
+void KZTriggerService::OnTeleport(bool positionChanged)
 {
+	if (positionChanged && this->rngEndedPawn.IsValid())
+	{
+		this->rngEndedContacts.RemoveAll();
+		this->rngEndedPawn = {};
+	}
 	FOR_EACH_VEC_BACK(this->pushEvents, i)
 	{
 		if (this->pushEvents[i].source->push.cancelOnTeleport)
 		{
 			this->pushEvents.Remove(i);
 		}
+	}
+}
+
+namespace
+{
+	class RngTriggerClipFilter final : public CTraceFilterHitAllTriggers
+	{
+	public:
+		explicit RngTriggerClipFilter(CBaseTrigger *trigger) : trigger(trigger)
+		{
+			this->m_bHitSolid = true;
+			this->m_bHitSolidRequiresGenerateContacts = false;
+		}
+
+		bool ShouldHitEntity(CEntityInstance *other) override { return other == this->trigger; }
+
+	private:
+		CBaseTrigger *trigger;
+	};
+}
+
+bool KZTriggerService::ClipsRngTrigger(CBaseTrigger *trigger, const Vector &start, const Vector &end, const bbox_t &bounds)
+{
+	// Clip the individual shape after the broad-phase candidate enumeration.
+	// This follows pinned RNGFix's ClipRayToEntity strategy, including brushes.
+	RngTriggerClipFilter filter(trigger);
+	trace_t trace;
+	INavPhysicsInterface::TraceShape(Ray_t(bounds.mins, bounds.maxs), start, end, &filter, &trace);
+	return trace.m_pEnt == trigger && (trace.m_bStartInSolid || trace.m_flFraction < 1.0f);
+}
+
+bool KZTriggerService::WasRngContactEnded(CEntityHandle trigger, CEntityHandle pawn) const
+{
+	return this->rngEndedPawn == pawn && this->rngEndedTick == g_pKZUtils->GetServerGlobals()->tickcount
+		&& this->rngEndedContacts.HasElement(trigger);
+}
+
+void KZTriggerService::RememberRngContactEnd(CEntityHandle trigger, CEntityHandle pawn)
+{
+	const int tick = g_pKZUtils->GetServerGlobals()->tickcount;
+	if (this->rngEndedPawn != pawn || this->rngEndedTick != tick)
+	{
+		this->rngEndedContacts.RemoveAll();
+		this->rngEndedPawn = pawn;
+		this->rngEndedTick = tick;
+	}
+	if (!this->rngEndedContacts.HasElement(trigger))
+	{
+		this->rngEndedContacts.AddToTail(trigger);
 	}
 }
 
@@ -187,7 +248,8 @@ KZTriggerService::SweptTouches KZTriggerService::TouchTriggersAlongPath(const Ve
 		// A landing sweep belongs to this pawn and this path only. Map outputs
 		// can move the pawn or set a speed before the next trigger is visited.
 		auto *pawn = this->player->GetPlayerPawn();
-		if (!pawn || !trigger->PassesTriggerFilters(pawn))
+		if (!pawn || this->WasRngContactEnded(handle, pawn->GetRefEHandle())
+			|| !ClipsRngTrigger(trigger, start, end, bounds) || !trigger->PassesTriggerFilters(pawn))
 		{
 			continue;
 		}
@@ -556,6 +618,11 @@ void KZTriggerService::EndTouch(CBaseTrigger *trigger)
 	bool shouldEndTouch = tracker->CanEndTouch() && this->OnTriggerEndTouchPre(trigger, *tracker);
 	if (shouldEndTouch)
 	{
+		if (KZ::bhop::PlayerTickrate(this->player) && KZ::bhop::BhopRngFix::Eligible(*this->player))
+		{
+			// An ordinary overlap can end before CategorizePosition revisits the same thin trigger.
+			this->RememberRngContactEnd(tracker->triggerHandle, pawn->GetRefEHandle());
+		}
 		if (KZTriggerService::ShouldTouchBeforeEndTouch(*tracker))
 		{
 			this->Touch(trigger);

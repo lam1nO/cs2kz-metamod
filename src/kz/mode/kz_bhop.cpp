@@ -8,6 +8,7 @@
 #include "kz/prac/kz_prac.h"
 #include "kz/savedrun/kz_savedrun.h"
 #include "kz/timer/kz_timer.h"
+#include "kz/trigger/kz_trigger.h"
 #include "sdk/usercmd.h"
 #include "utils/simplecmds.h"
 #include "utils/utils.h"
@@ -137,6 +138,7 @@ namespace
 
 		void Cleanup() override
 		{
+			this->player->triggerService->FinishGapPushContacts(true);
 			this->OnFrictionPost();
 			if (this->player->GetClient() && !this->player->IsFakeClient() && bhopStopSpeed.IsValidRef()
 				&& bhopStopSpeed.IsConVarDataAvailable())
@@ -176,7 +178,7 @@ namespace
 		{
 			if (this->airMoving)
 			{
-				this->rngfix.BeforeAirMove(*this->player, firstDest || firstTrace);
+				this->rngfix.BeforeAirMove(*this->player, firstDest != nullptr, firstTrace != nullptr);
 			}
 			KZVanillaModeService::OnTryPlayerMove(firstDest, firstTrace, surfing);
 		}
