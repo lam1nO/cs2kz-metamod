@@ -24,6 +24,20 @@ constexpr char sql_getpbpro[] = R"(
         LIMIT %d
 )";
 
+// Match the UUIDv7 tie-break used by the course top and the WR replay.
+constexpr char sql_get_bhop_pb[] = R"(
+    SELECT t.ID, t.RunTime, t.Teleports
+        FROM Times t
+        INNER JOIN MapCourses mc ON t.MapCourseID = mc.ID
+        INNER JOIN Maps m ON mc.MapID = m.ID
+        WHERE t.SteamID64 = %llu
+        AND m.Name = '%s' AND mc.Name = '%s'
+        AND t.ModeID = %d AND t.StyleIDFlags = %llu
+        AND (%d = 0 OR t.Teleports = 0)
+        ORDER BY t.RunTime, t.ID
+        LIMIT 1
+)";
+
 constexpr char sql_getmaprank[] = R"(
     SELECT COUNT(DISTINCT Times.SteamID64) + 1
         FROM Times 

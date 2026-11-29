@@ -610,67 +610,52 @@ void RunSubmission::SubmitLocal(const char *uuid)
 		}
 		sub->localResponse.received = true;
 
-		ISQLResult *result = queries[1]->GetResultSet();
-		sub->localResponse.overall.firstTime = result->GetRowCount() == 1;
-		// firstTime уже означает новый (единственный) личный рекорд.
-		sub->localResponse.overall.isNewPB = sub->localResponse.overall.firstTime;
-		if (!sub->localResponse.overall.firstTime)
+		const bool bhop = KZ::bhop::TickrateForMode(sub->mode.name) != 0;
+		auto readBoard = [sub, bhop, &queries](auto &board, size_t index)
 		{
-			result->FetchRow();
-			f32 pb = result->GetFloat(0);
-			if (sub->time - pb < PBMatchTolerance(sub->time))
+			ISQLResult *result = queries[index]->GetResultSet();
+			if (bhop)
 			{
-				// Текущий топ-PB совпал с временем этого рана — значит именно
-				// этот ран и есть (новый) личный рекорд.
-				sub->localResponse.overall.isNewPB = true;
-				result->FetchRow();
-				f32 oldPB = result->GetFloat(0);
-				sub->localResponse.overall.pbDiff = sub->time - oldPB;
+				if (result->FetchRow())
+				{
+					board.firstTime = result->GetInt(0) != 0;
+					board.isNewPB = result->GetInt(1) != 0;
+					board.pbDiff = result->GetFloat(2);
+					board.isNewWR = result->GetInt(3) != 0;
+				}
 			}
 			else
 			{
-				sub->localResponse.overall.pbDiff = sub->time - pb;
+				board.firstTime = result->GetRowCount() == 1;
+				board.isNewPB = board.firstTime;
+				if (!board.firstTime)
+				{
+					result->FetchRow();
+					f32 pb = result->GetFloat(0);
+					if (sub->time - pb < PBMatchTolerance(sub->time))
+					{
+						board.isNewPB = true;
+						result->FetchRow();
+						pb = result->GetFloat(0);
+					}
+					board.pbDiff = sub->time - pb;
+				}
 			}
-		}
 
-		result = queries[2]->GetResultSet();
-		result->FetchRow();
-		sub->localResponse.overall.rank = result->GetInt(0);
+			result = queries[index + 1]->GetResultSet();
+			result->FetchRow();
+			board.rank = result->GetInt(0);
+			board.isNewWR = board.isNewPB && board.rank == 1 && (!bhop || board.isNewWR);
 
-		result = queries[3]->GetResultSet();
-		result->FetchRow();
-		sub->localResponse.overall.maxRank = result->GetInt(0);
+			result = queries[index + 2]->GetResultSet();
+			result->FetchRow();
+			board.maxRank = result->GetInt(0);
+		};
 
+		readBoard(sub->localResponse.overall, 1);
 		if (sub->teleports == 0)
 		{
-			result = queries[4]->GetResultSet();
-			sub->localResponse.pro.firstTime = result->GetRowCount() == 1;
-			// Симметрично overall: первый pro-ран — сразу новый личный рекорд.
-			sub->localResponse.pro.isNewPB = sub->localResponse.pro.firstTime;
-			if (!sub->localResponse.pro.firstTime)
-			{
-				result->FetchRow();
-				f32 pb = result->GetFloat(0);
-				if (sub->time - pb < PBMatchTolerance(sub->time))
-				{
-					sub->localResponse.pro.isNewPB = true;
-					result->FetchRow();
-					f32 oldPB = result->GetFloat(0);
-					sub->localResponse.pro.pbDiff = sub->time - oldPB;
-				}
-				else
-				{
-					sub->localResponse.pro.pbDiff = sub->time - pb;
-				}
-			}
-
-			result = queries[5]->GetResultSet();
-			result->FetchRow();
-			sub->localResponse.pro.rank = result->GetInt(0);
-
-			result = queries[6]->GetResultSet();
-			result->FetchRow();
-			sub->localResponse.pro.maxRank = result->GetInt(0);
+			readBoard(sub->localResponse.pro, 4);
 		}
 
 		sub->UpdateLocalCache();
@@ -725,7 +710,7 @@ void RunSubmission::TryUploadCentralReplay()
 
 	centralReplayUploadAttempted = true;
 	// Локальный рекорд инстанса (type=wr) — только overall-ранг и только вместе с pb.
-	CybReplayUpload::MaybeUpload(*this, uploadPb && localResponse.overall.rank == 1, uploadPb, uploadPro);
+	CybReplayUpload::MaybeUpload(*this, localResponse.overall.isNewWR, uploadPb, uploadPro);
 }
 
 // ---------------------------------------------------------------------------
@@ -928,13 +913,9 @@ void RunSubmission::AnnounceRun()
 
 void RunSubmission::AnnounceLocal()
 {
-	// Рекорд сети (наши серверы non-global, истина по рекордам — общая база флота).
-	// Одного rank == 1 мало: sql_getmaprank считает место ЛУЧШЕГО времени игрока, и
-	// у действующего рекордсмена он равен единице на КАЖДОМ ране, включая медленные.
-	// Поэтому гейт — «ран стал новым личным рекордом И этот PB встал первым».
-	const bool serverWR = this->localResponse.overall.isNewPB && this->localResponse.overall.rank == 1;
-	// Pro-ветку БД заполняет только для ранов без телепортов (см. SubmitLocal).
-	const bool serverWRPro = this->teleports == 0 && this->localResponse.pro.isNewPB && this->localResponse.pro.rank == 1;
+	const bool bhop = KZ::bhop::TickrateForMode(this->mode.name) != 0;
+	const bool serverWR = this->localResponse.overall.isNewWR;
+	const bool serverWRPro = this->teleports == 0 && this->localResponse.pro.isNewWR;
 	// Первая двадцатка курса — тот же гейт «новый PB И место», порог другой. Рекорд
 	// под это условие тоже подходит; разводит их приоритет звуков ниже, а не гейт.
 	const bool top20 = (this->localResponse.overall.isNewPB && IsTopRank(this->localResponse.overall.rank))
@@ -962,11 +943,11 @@ void RunSubmission::AnnounceLocal()
 		KZTimerService::FormatDiffTime(this->localResponse.pro.pbDiff, formattedDiffTimePro, sizeof(formattedDiffTimePro));
 
 		// clang-format off
-		std::string diffText = this->localResponse.overall.firstTime
+		std::string diffText = this->localResponse.overall.firstTime || (bhop && this->localResponse.overall.pbDiff == 0)
 			? ""
 			: player->languageService->PrepareMessage("Personal Best Difference",
 				this->localResponse.overall.pbDiff < 0 ? "{green}" : "{red}", formattedDiffTime);
-		std::string diffTextPro = this->localResponse.pro.firstTime
+		std::string diffTextPro = this->localResponse.pro.firstTime || (bhop && this->localResponse.pro.pbDiff == 0)
 			? ""
 			: player->languageService->PrepareMessage("Personal Best Difference",
 				this->localResponse.pro.pbDiff < 0 ? "{green}" : "{red}", formattedDiffTimePro);

@@ -39,8 +39,15 @@ void KZDatabaseService::SaveTime(const char *runUUID, u64 steamID, u32 courseID,
 	V_snprintf(query, sizeof(query), sql_times_insert, runUUID, steamID, courseID, modeID, styleIDs, time, teleportsUsed, metadata.data());
 	txn.queries.push_back(query);
 	// Rank every exact style combination independently.
-	// Get Top 2 PRO PBs
-	V_snprintf(query, sizeof(query), sql_getpb, courseID, steamID, modeID, styleIDs, 2);
+	const bool bhop = KZ::bhop::TickrateForMode(KZ::mode::GetModeInfoFromDatabaseID(modeID).shortModeName.Get()) != 0;
+	if (bhop)
+	{
+		V_snprintf(query, sizeof(query), sql_get_bhop_finish, 0, 0, runUUID);
+	}
+	else
+	{
+		V_snprintf(query, sizeof(query), sql_getpb, courseID, steamID, modeID, styleIDs, 2);
+	}
 	txn.queries.push_back(query);
 	// Get Rank
 	V_snprintf(query, sizeof(query), sql_getmaprank, courseID, modeID, styleIDs, steamID, courseID, modeID, styleIDs);
@@ -50,8 +57,14 @@ void KZDatabaseService::SaveTime(const char *runUUID, u64 steamID, u32 courseID,
 	txn.queries.push_back(query);
 	if (teleportsUsed == 0)
 	{
-		// Get Top 2 PRO PBs
-		V_snprintf(query, sizeof(query), sql_getpbpro, courseID, steamID, modeID, styleIDs, 2);
+		if (bhop)
+		{
+			V_snprintf(query, sizeof(query), sql_get_bhop_finish, 1, 1, runUUID);
+		}
+		else
+		{
+			V_snprintf(query, sizeof(query), sql_getpbpro, courseID, steamID, modeID, styleIDs, 2);
+		}
 		txn.queries.push_back(query);
 		// Get PRO Rank
 		V_snprintf(query, sizeof(query), sql_getmaprankpro, courseID, modeID, styleIDs, steamID, courseID, modeID, styleIDs);

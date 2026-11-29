@@ -163,13 +163,8 @@ struct RunSubmission
 			f32 pbDiff {};
 			u32 rank {};
 			u32 maxRank {};
-			// Явно вычисляется в SubmitLocal() в момент разбора Top-2 PB-запроса
-			// (save_time.cpp/queries/save_time.h): true, если этот ран стал новым
-			// личным рекордом (firstTime ИЛИ время совпало с текущим топ-PB).
-			// Аплоад центральных реплеев смотрит на ОБА: overall → type=pb, pro (ран без
-			// телепортов) → type=pbpro (TryUploadCentralReplay). pro-копия нужна и объявлению
-			// рекорда сети в AnnounceLocal() — ранг сам по себе рекорда не означает.
 			bool isNewPB {};
+			bool isNewWR {};
 		} overall, pro;
 	} localResponse;
 
