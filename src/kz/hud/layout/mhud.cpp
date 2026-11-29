@@ -119,7 +119,9 @@ void KZHUDService::UpdateTimerElement(CCSCustomHudLayout *layout, KZPlayer *sour
 	{
 		if (!text.empty())
 		{
-			text += "  |  ";
+			// The mounted HUD anchors status and comparison to either side of the clock.
+			// Keep the movement profile on its own line in every timer state.
+			text += '\n';
 		}
 		text += "Tickrate: " + std::to_string(rate);
 	}
