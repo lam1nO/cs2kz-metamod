@@ -95,11 +95,20 @@ namespace
 		void OnPhysicsSimulate() override { this->Schedule(false); }
 		void OnPhysicsSimulatePost() override { this->Schedule(true); }
 
+		void Reset() override
+		{
+			KZVanillaModeService::Reset();
+			this->landingGate.Clear();
+			this->withinWalkStep = false;
+		}
+
 		void OnFullWalkMove(bool &) override
 		{
 			const auto segment = this->GetSegment();
+			this->withinWalkStep = segment.valid;
 			if (segment.valid)
 			{
+				this->groundBeforeStep = this->player->GetPlayerPawn()->m_fFlags() & FL_ONGROUND;
 				++this->segments;
 				this->alignedStarts += this->grid.IsBoundary(segment.tick, segment.start);
 				this->crossedBoundaries += this->grid.BoundariesInside(segment.tick, segment.start, segment.end);
@@ -139,8 +148,13 @@ namespace
 		void OnCheckJumpButtonLegacy() override
 		{
 			const auto segment = this->GetSegment();
-			if (!segment.valid || this->grid.IsBoundary(segment.tick, segment.start))
+			auto *pawn = this->player->GetPlayerPawn();
+			const bool landingGround = segment.valid && pawn && this->landingPawn == pawn->GetRefEHandle() && this->IsWalkingOnGround();
+			const bool jumpHeld = landingGround && this->player->IsButtonPressed(IN_JUMP, true);
+			const auto check = this->landingGate.Check(this->grid, segment, landingGround, jumpHeld);
+			if (check != JumpCheck::Suppress)
 			{
+				this->offGridLandingChecks += check == JumpCheck::FreshLanding && !this->grid.IsBoundary(segment.tick, segment.start);
 				return;
 			}
 			auto &buttons = this->player->GetMoveServices()->m_nButtons();
@@ -167,8 +181,9 @@ namespace
 			this->restoreJump = false;
 		}
 
-		void OnFullWalkMovePost(bool ground) override
+		void OnFullWalkMovePost(bool) override
 		{
+			this->withinWalkStep = false;
 			if (this->traceRemaining <= 0)
 			{
 				return;
@@ -185,16 +200,54 @@ namespace
 			this->player->PrintConsole(false, false,
 				"[bhop] tick=%lld move_tick=%d start=%.5f end=%.5f dt=%.6f ground_pre=%d ground_post=%d "
 				"pos=(%.3f %.3f %.3f) vel=(%.3f %.3f %.3f)\n",
-				segment.tick, move->m_nTickCount, segment.start, segment.end, segment.dt, ground,
+				static_cast<long long>(segment.tick), move->m_nTickCount, segment.start, segment.end, segment.dt, this->groundBeforeStep,
 				!!(this->player->GetPlayerPawn()->m_fFlags() & FL_ONGROUND), pos.x, pos.y, pos.z, vel.x, vel.y, vel.z);
+		}
+
+		void OnStartTouchGround() override
+		{
+			// CategorizePosition confirmed contact inside this walk step. Suppressing
+			// the held input at its seam would run ground movement before the next grid mark.
+			if (this->withinWalkStep && this->IsWalkingOnGround() && !this->player->processingDuck)
+			{
+				const auto segment = this->GetSegment();
+				this->landingGate.RecordLanding(segment, this->player->IsButtonPressed(IN_JUMP, true));
+				this->landingPawn = this->player->GetPlayerPawn()->GetRefEHandle();
+			}
+			KZVanillaModeService::OnStartTouchGround();
 		}
 
 		void OnStopTouchGround() override
 		{
+			this->landingGate.Clear();
 			if (!this->player->IsFakeClient() && this->player->jumped)
 			{
 				++this->takeoffs;
+				const auto segment = this->GetSegment();
+				if (segment.valid && this->traceRemaining > 0)
+				{
+					this->player->PrintConsole(false, false,
+						"[bhop] takeoff tick=%lld start=%.5f held=%d native_perf=%d speed=%.3f\n",
+						static_cast<long long>(segment.tick), segment.start, this->player->IsButtonPressed(IN_JUMP, true),
+						this->player->IsPerfing(true), this->player->takeoffVelocity.Length2D());
+				}
 			}
+		}
+
+		void OnTeleport(const Vector *position, const QAngle *angles, const Vector *velocity) override
+		{
+			if (position)
+			{
+				this->landingGate.Clear();
+				this->withinWalkStep = false;
+			}
+			KZVanillaModeService::OnTeleport(position, angles, velocity);
+		}
+
+		void OnChangeMoveType(MoveType_t) override
+		{
+			this->landingGate.Clear();
+			this->withinWalkStep = false;
 		}
 
 		void PrintDiagnostics(bool trace)
@@ -206,21 +259,14 @@ namespace
 			this->player->PrintConsole(false, false,
 				"[bhop] profile=%d world_hz=64 segments=%llu grid_starts=%llu crossed_boundaries=%llu "
 				"bad_segments=%llu scheduled=%llu full_slots=%llu simulated_s=%.6f air_budgets=%llu "
-				"extra_air_calls=%llu air_gaps=%llu gated_jump_calls=%llu takeoffs=%llu\n",
+				"extra_air_calls=%llu air_gaps=%llu gated_jump_calls=%llu off_grid_landing_checks=%llu takeoffs=%llu\n",
 				this->rate, this->segments, this->alignedStarts, this->crossedBoundaries, this->invalidSegments,
 				this->scheduled, this->slotsFull, this->observedTime, this->airBudgets, this->skippedAirCalls,
-				this->airGaps, this->gatedJumpCalls, this->takeoffs);
+				this->airGaps, this->gatedJumpCalls, this->offGridLandingChecks, this->takeoffs);
 		}
 
 	private:
-		struct Segment
-		{
-			i64 tick {};
-			f32 start {}, end {}, dt {};
-			bool valid {};
-		};
-
-		Segment GetSegment() const
+		MovementSegment GetSegment() const
 		{
 			const auto *move = this->player->currentMoveData;
 			if (!move || this->player->IsFakeClient() || !this->player->processingMovement)
@@ -235,6 +281,13 @@ namespace
 			const bool valid = tick >= 0 && dt > 0.0f && start >= 0.0f && end <= 1.0001f && end > start
 				&& fabs((end - start) * ENGINE_FIXED_TICK_INTERVAL - dt) < 0.0001f;
 			return {tick, start, end, dt, valid};
+		}
+
+		bool IsWalkingOnGround()
+		{
+			auto *pawn = this->player->GetPlayerPawn();
+			return this->player->IsAlive() && this->player->GetMoveType() == MOVETYPE_WALK && pawn->m_flWaterLevel() <= 0.5f
+				&& (pawn->m_fFlags() & FL_ONGROUND);
 		}
 
 		void Schedule(bool network)
@@ -286,12 +339,16 @@ namespace
 
 		const int rate;
 		const Grid grid;
+		LandingJumpGate landingGate;
+		CEntityHandle landingPawn {};
+		bool withinWalkStep = false;
+		bool groundBeforeStep = false;
 		std::array<f32, 4> slots {};
 		std::array<u64, 3> jumpButtons {};
 		bool restoreJump = false;
 		i64 lastAirWindow = -1;
 		u64 segments = 0, alignedStarts = 0, crossedBoundaries = 0, invalidSegments = 0, scheduled = 0, slotsFull = 0;
-		u64 airBudgets = 0, skippedAirCalls = 0, airGaps = 0, gatedJumpCalls = 0, takeoffs = 0;
+		u64 airBudgets = 0, skippedAirCalls = 0, airGaps = 0, gatedJumpCalls = 0, offGridLandingChecks = 0, takeoffs = 0;
 		f64 observedTime = 0.0;
 		int traceRemaining = 0;
 	};

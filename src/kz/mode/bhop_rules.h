@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <initializer_list>
 #include <string_view>
+#include <utility>
 
 namespace KZ::bhop
 {
@@ -73,6 +74,48 @@ namespace KZ::bhop
 			const auto count = Window(tick, end) - Window(tick, start) - int(IsBoundary(tick, end));
 			return count > 0 ? static_cast<int>(count) : 0;
 		}
+	};
+
+	struct MovementSegment
+	{
+		std::int64_t tick {};
+		float start {}, end {}, dt {};
+		bool valid {};
+	};
+
+	enum class JumpCheck
+	{
+		Native,
+		Suppress,
+		FreshLanding,
+	};
+
+	class LandingJumpGate
+	{
+	public:
+		void RecordLanding(const MovementSegment &segment, bool jumpHeld)
+		{
+			this->landingEnd = segment.valid && jumpHeld ? Grid::ObservedTime(segment.tick, segment.end) : -1.0;
+		}
+
+		void Clear() { this->landingEnd = -1.0; }
+
+		JumpCheck Check(const Grid &grid, const MovementSegment &segment, bool onGround, bool jumpHeld)
+		{
+			if (!segment.valid)
+			{
+				return JumpCheck::Native;
+			}
+			const auto landing = std::exchange(this->landingEnd, -1.0);
+			if (onGround && jumpHeld && std::abs(Grid::ObservedTime(segment.tick, segment.start) - landing) <= 1e-8)
+			{
+				return JumpCheck::FreshLanding;
+			}
+			return grid.IsBoundary(segment.tick, segment.start) ? JumpCheck::Native : JumpCheck::Suppress;
+		}
+
+	private:
+		double landingEnd = -1.0;
 	};
 
 	constexpr double ElapsedSeconds(double startTick, double endTick)
