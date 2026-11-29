@@ -35,7 +35,7 @@ namespace
 			static const CVValue_t values[] = {
 				10.0f,          // sv_accelerate
 				false,          // sv_accelerate_use_weapon_speed
-				100.0f,         // sv_airaccelerate
+				1000.0f,        // sv_airaccelerate
 				30.0f,          // sv_air_max_wishspeed
 				true,           // sv_autobunnyhopping
 				0.0f,           // sv_bounce
