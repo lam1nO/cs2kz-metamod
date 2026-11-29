@@ -43,6 +43,7 @@
 // пересоздаётся на следующем открытии (RecycleMenuLayoutIfFull).
 #include "kz/hud/layout/layout.h"
 #include "kz/hud/layout/menu.h"
+#include "kz/hud/native_hud.h"
 #include "kz/hud/layout/gsmenu.h"
 #include "kz/hud/layout/panorama_tables.h"
 #include "kz/beam/player_trail_appearance.h"
@@ -211,6 +212,7 @@ static const MenuLayoutTab s_menuLayout[] = {
 		{KZ_MENU_HUD_GENERAL_SUB, {
 			{NULL, {"HUD - Menu Label HudType", "HUD - Menu Label CompactPanel", "HUD - Menu Label MhudOnHiddenHud"}},
 			{NULL, {KZ_MENU_RESET_ALL_PHRASE}}}},
+		{KZ::nativehud::MenuTitle, {{NULL, {KZ::nativehud::HideAllLabel, KZ::nativehud::HideCrosshairLabel, KZ::nativehud::HideStatusLabel, KZ::nativehud::HideFeedLabel, KZ::nativehud::HideVoiceLabel}}}},
 		{"Options - Sub Spectate", {{NULL, {"HUD - Menu Label MimicSpec", "HUD Share - Menu Label Take"}}}},
 		{"HUD - Menu Cat ReplayMenu", {{NULL, {"HUD - Menu Label ReplayMenuScale", "HUD - Menu Label ReplayMenuPosX", "HUD - Menu Label ReplayMenuPosY"}}}},
 		{"HUD Share - Menu Cat Share", {{NULL, {"HUD Share - Menu Label ShareCode"}}}},

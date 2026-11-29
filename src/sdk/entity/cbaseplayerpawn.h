@@ -29,6 +29,7 @@ public:
 	SCHEMA_FIELD(CPlayer_WeaponServices *, m_pWeaponServices)
 	SCHEMA_FIELD(CCSPlayer_WaterServices *, m_pWaterServices)
 	SCHEMA_FIELD(CPlayer_CameraServices *, m_pCameraServices)
+	SCHEMA_FIELD(uint32, m_iHideHUD)
 	SCHEMA_FIELD(QAngle, v_angle)
 	SCHEMA_FIELD_COLLECTION(ViewAngleServerChange_t, m_ServerViewAngleChanges)
 

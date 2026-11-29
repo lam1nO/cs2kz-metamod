@@ -164,6 +164,7 @@ static_global class KZOptionServiceEventListener_HUD : public KZOptionServiceEve
 	virtual void OnPlayerPreferencesLoaded(KZPlayer *player)
 	{
 		player->hudService->ResetShowPanel();
+		player->hudService->RefreshNativeHud();
 		// Одноразовая перезапись настроек худа новыми дефолтами (layout/defaults.cpp) —
 		// СТРОГО до RefreshLayoutPrefs: иначе кэш набрался бы старыми значениями и новый худ
 		// игрок увидел бы только после перезахода. Повторные вызовы этого события (LOCAL,
@@ -421,6 +422,8 @@ void KZHUDService::OnProcessMovementPost()
 
 void KZHUDService::Reset()
 {
+	this->ClearNativeHud();
+	this->nativeHudMask = 0;
 	// Reset зовётся и на дисконнекте: без сброса новый клиент в том же слоте не получит
 	// sv_suppress_viewpunch/view_punch_decay (состояние «уже подавлено» осталось бы от прошлого).
 	this->viewpunchSuppressed = false;

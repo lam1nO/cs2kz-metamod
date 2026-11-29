@@ -4,6 +4,7 @@
 // задача 2 переносит РОВНО тот же состав (категории, пункты, ключи префов, диапазоны,
 // дефолты — ничего не меняя) сюда, а рендер (layout/menu.cpp) обходит KZ::menu::GetTree().
 #include "kz/hud/kz_hud.h"
+#include "kz/hud/native_hud.h"
 #include "kz/hud/layout/layout.h"
 #include "kz/hud/share/hud_share.h"
 #include "kz/option/menu/model.h"
@@ -366,6 +367,8 @@ void KZHUDService::InitMenuPrefs()
 	// Сброс всех страниц худа разом — единственный пункт General со своим действием, поэтому
 	// стоит последним (см. ResetAllOnActivate выше).
 	KZ::menu::AddButton(general, "HUD - Menu Label ResetAll", &ResetAllOnActivate);
+
+	KZ::nativehud::RegisterMenu(hud);
 
 	// Ячейки PB/WR, доли и скобки скорости/престрейфа, сравнение и точность таймера, прицел — с
 	// 27.09 в панели свойств редактора !hud (решение владельца: «всё, что можно вынести —

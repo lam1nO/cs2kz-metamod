@@ -2,6 +2,7 @@
 #include "kz/kz.h"
 #include "kz/timer/kz_timer.h"
 #include "kz/hud/layout/menu.h"
+#include "kz/hud/native_hud_mask.h"
 #include "entityhandle.h"
 #include "sdk/entity/cparticlesystem.h"
 #include <optional>
@@ -274,6 +275,9 @@ private:
 	bool fromDuckbug {};
 	bool crouchJumping {};
 	bool showPanel {};
+	uint32 nativeHudMask {};
+	CHandle<CBasePlayerPawn> nativeHudPawn {};
+	KZ::nativehud::AppliedMask nativeHudApplied {};
 	// Подавка viewpunch, ПОСЛЕДНЕЕ отправленное этому клиенту состояние. Кэш нужен, чтобы
 	// персональные значения конваров уходили только на смене (не каждый тик) и чтобы
 	// выключение kz_suppress_viewpunch на живом сервере вернуло клиенту ванильные значения.
@@ -442,6 +446,10 @@ private:
 public:
 	virtual void Reset() override;
 	static void Init();
+	void RefreshNativeHud();
+	void UpdateNativeHud();
+	void ClearNativeHud();
+	static void ClearAllNativeHuds();
 	// Раунд-старт (в т.ч. первый на новой карте): сброс кэша нижней панели всем игрокам.
 	// Критично для смены карты: curtime отсчитывается от её загрузки, переживший смену
 	// lastBottomSendTime оказывается «в будущем» и глушил бы heartbeat (Reset() на

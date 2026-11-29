@@ -1,5 +1,82 @@
 "Phrases"
 {
+	"HUD CS2 - Page"
+	{
+		"en"	"CS2 HUD"
+		"ru"	"HUD CS2"
+		"chi"	"CS2 HUD"
+		"ua"	"HUD CS2"
+	}
+	"HUD CS2 - Hide All"
+	{
+		"en"	"Hide stock HUD"
+		"ru"	"Скрыть штатный HUD"
+		"chi"	"隐藏原版 HUD"
+		"ua"	"Сховати стандартний HUD"
+	}
+	"HUD CS2 - Bind All"
+	{
+		"en"	"Includes chat · kz_hall"
+		"ru"	"Включая чат · kz_hall"
+		"chi"	"包括聊天 · kz_hall"
+		"ua"	"Включно з чатом · kz_hall"
+	}
+	"HUD CS2 - Hide Crosshair"
+	{
+		"en"	"Hide crosshair"
+		"ru"	"Скрыть прицел"
+		"chi"	"隐藏准星"
+		"ua"	"Сховати приціл"
+	}
+	"HUD CS2 - Bind Crosshair"
+	{
+		"en"	"kz_hcross"
+		"ru"	"kz_hcross"
+		"chi"	"kz_hcross"
+		"ua"	"kz_hcross"
+	}
+	"HUD CS2 - Hide Status"
+	{
+		"en"	"Hide bottom HUD"
+		"ru"	"Скрыть нижнюю панель"
+		"chi"	"隐藏底部 HUD"
+		"ua"	"Сховати нижню панель"
+	}
+	"HUD CS2 - Bind Status"
+	{
+		"en"	"Health, ammo and weapons · kz_hhp"
+		"ru"	"Здоровье, патроны и список оружия · kz_hhp"
+		"chi"	"生命值、弹药和武器列表 · kz_hhp"
+		"ua"	"Здоров’я, набої та список зброї · kz_hhp"
+	}
+	"HUD CS2 - Hide Feed"
+	{
+		"en"	"Hide kill feed and alerts"
+		"ru"	"Скрыть ленту убийств и оповещения"
+		"chi"	"隐藏击杀信息和提示"
+		"ua"	"Сховати стрічку вбивств і сповіщення"
+	}
+	"HUD CS2 - Bind Feed"
+	{
+		"en"	"kz_hfeed"
+		"ru"	"kz_hfeed"
+		"chi"	"kz_hfeed"
+		"ua"	"kz_hfeed"
+	}
+	"HUD CS2 - Hide Voice"
+	{
+		"en"	"Hide voice indicator"
+		"ru"	"Скрыть индикатор голосового чата"
+		"chi"	"隐藏语音指示"
+		"ua"	"Сховати індикатор голосового чату"
+	}
+	"HUD CS2 - Bind Voice"
+	{
+		"en"	"kz_hvoice"
+		"ru"	"kz_hvoice"
+		"chi"	"kz_hvoice"
+		"ua"	"kz_hvoice"
+	}
 	// Корень локальной ветки: чекпоинты/видимость/звуки/сообщения/paint — её подкатегории
 	// (задача «дерево категорий», local_prefs.cpp).
 	"Options - Menu Cat Gameplay"

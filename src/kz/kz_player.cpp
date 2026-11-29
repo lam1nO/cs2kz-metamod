@@ -273,6 +273,7 @@ void KZPlayer::OnPhysicsSimulatePost()
 	KZ::replaysystem::OnPhysicsSimulatePost(this);
 	// Меню cs2menus ведёт прослойка (hud/layout/gsmenu_shim.cpp): ввод и перерисовка каждый такт,
 	// в любом состоянии игрока (в т.ч. мёртвом без цели наблюдения, где худ не рисуется).
+	this->hudService->UpdateNativeHud();
 	KZ::quickmenu::Tick(this);
 	KZ::gsmenu::ShimTick(this);
 	if (this->specService->GetSpectatedPlayer())
