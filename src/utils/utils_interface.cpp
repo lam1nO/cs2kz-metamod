@@ -13,7 +13,6 @@
 #include "memdbgon.h"
 
 static_global char currentMapMD5[33];
-static_global bool md5NeedsUpdating {};
 
 extern CGameConfig *g_pGameConfig;
 
@@ -246,21 +245,19 @@ u64 KZUtils::GetCurrentMapSize()
 
 bool KZUtils::UpdateCurrentMapMD5()
 {
-	return this->GetFileMD5(this->GetCurrentMapVPK(), currentMapMD5, sizeof(currentMapMD5));
+	currentMapMD5[0] = '\0';
+	const auto path = this->GetCurrentMapVPK();
+	return !path.IsEmpty() && this->GetFileMD5(path, currentMapMD5, sizeof(currentMapMD5));
 }
 
 bool KZUtils::GetCurrentMapMD5(char *buffer, i32 size)
 {
-	if (md5NeedsUpdating)
+	if (!buffer || size < 1)
 	{
-		md5NeedsUpdating = this->UpdateCurrentMapMD5();
+		return false;
 	}
-	if (!md5NeedsUpdating)
-	{
-		V_strncpy(buffer, currentMapMD5, size);
-		return true;
-	}
-	return false;
+	V_strncpy(buffer, currentMapMD5, size);
+	return currentMapMD5[0] != '\0' && size >= static_cast<i32>(sizeof(currentMapMD5));
 }
 
 bool KZUtils::GetFileMD5(const char *filePath, char *buffer, i32 size)

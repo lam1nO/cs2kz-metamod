@@ -449,9 +449,9 @@ namespace KZ::replaysystem::commands
 				const auto &header = data::GetCurrentReplay()->header;
 				if (KZ::bhop::Enabled() && header.has_run() && KZ::bhop::TickrateForMode(header.run().mode().short_name()))
 				{
-					char currentMd5[33];
-					g_pKZUtils->GetCurrentMapMD5(currentMd5, sizeof(currentMd5));
-					if (!header.map().has_md5() || !KZ_STREQI(header.map().md5().c_str(), currentMd5))
+					char currentMd5[33] {};
+					if (!g_pKZUtils->GetCurrentMapMD5(currentMd5, sizeof(currentMd5))
+						|| !header.map().has_md5() || header.map().md5().size() != 32 || !KZ_STREQI(header.map().md5().c_str(), currentMd5))
 					{
 						player->languageService->PrintChat(true, false, "BHOP - Replay Map Revision");
 						return;

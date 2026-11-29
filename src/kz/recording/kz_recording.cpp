@@ -54,8 +54,10 @@ void Recorder::Init(ReplayHeader &hdr, KZPlayer *player, ReplayType type)
 	// Map info
 	hdr.mutable_map()->set_name(g_pKZUtils->GetCurrentMapName().Get());
 	char md5[33] = {};
-	g_pKZUtils->GetCurrentMapMD5(md5, sizeof(md5));
-	hdr.mutable_map()->set_md5(md5);
+	if (g_pKZUtils->GetCurrentMapMD5(md5, sizeof(md5)))
+	{
+		hdr.mutable_map()->set_md5(md5);
+	}
 
 	hdr.set_plugin_version(g_KZPlugin.GetVersion());
 	hdr.set_server_version(utils::GetServerVersion());
