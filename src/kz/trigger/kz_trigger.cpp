@@ -163,6 +163,13 @@ void KZTriggerService::OnTeleport(bool positionChanged, bool velocityChanged)
 		++this->rngDiscontinuity;
 		if (this->pushContactPawn.IsValid())
 		{
+			for (const auto &contact : this->pushContacts.entries)
+			{
+				if (contact.missedPushPending)
+				{
+					this->TraceLandingPush("cancel-teleport", contact.handle, positionChanged ? 1 : 0);
+				}
+			}
 			this->pushContacts.CancelMissedPushes();
 		}
 	}

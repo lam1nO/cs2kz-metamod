@@ -103,6 +103,7 @@ private:
 	KZ::bhop::PushContacts pushContacts;
 
 	void BindPushContacts(CCSPlayerPawn *pawn);
+	void TraceLandingPush(const char *stage, uint32_t handle, int result = -1, bool overlaps = false);
 	CUtlVector<CEntityHandle> rngEndedContacts;
 	CEntityHandle rngEndedPawn {};
 	int rngEndedTick {};
