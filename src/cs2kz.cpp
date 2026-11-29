@@ -17,6 +17,7 @@
 #include "kz/db/kz_db.h"
 #include "kz/hud/kz_hud.h"
 #include "kz/mode/kz_mode.h"
+#include "kz/mode/kz_bhop.h"
 #include "kz/spec/kz_spec.h"
 #include "kz/goto/kz_goto.h"
 #include "kz/style/kz_style.h"
@@ -236,6 +237,7 @@ bool KZPlugin::Unload(char *error, size_t maxlen)
 	// Меню редактора зон — до всего остального: их колбэки держат указатели в наш DLL,
 	// и живой хэндл в cs2menus после выгрузки — вызов в выгруженный код.
 	KZ::zones::DestroyEditorMenus();
+	KZ::bhop::CleanupMenus();
 	KZ::misc::UnrestrictTimeLimit();
 	KZRecordingService::Shutdown();
 	// Воркер бэклога AWR: до 8 потоков разбора держат указатели в наш .so — Shutdown

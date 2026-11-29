@@ -17,6 +17,9 @@ int main()
 	assert(!CanUseStyleInMode("NOPRE", "KZT"));
 	assert(CanUseStyleInMode("ABH", "KZT"));
 	assert(CanUseStyleInMode("AUD", "CKZ"));
+	assert(!CanUseStyleInMode("ABH", "BHOP100"));
+	assert(!CanUseStyleInMode("LGJ", "BHOP128"));
+	assert(!CanUseStyleInMode("AUD", "BHOP128"));
 
 	constexpr float tick = 0.015625f;
 	constexpr float land = 10.0f;

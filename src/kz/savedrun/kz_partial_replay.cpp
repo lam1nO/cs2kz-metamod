@@ -27,7 +27,7 @@
 #include <memory>
 #include <unordered_map>
 
-#define KZ_PARTIAL_REPLAY_PATH KZ_REPLAY_PATH "/partial"
+#define KZ_PARTIAL_REPLAY_PATH KZ_REPLAY_FILE("/partial")
 
 namespace
 {
@@ -63,7 +63,7 @@ namespace
 	// Путь относительно csgo/ (такой ждут utils::*File и AsyncFileIO).
 	std::string LocalPath(const KZPartialReplay::Key &key)
 	{
-		return std::string(KZ_PARTIAL_REPLAY_PATH "/") + Stem(key) + ".replay";
+		return std::string(KZ_REPLAY_FILE("/partial/")) + Stem(key) + ".replay";
 	}
 
 	std::string AbsPath(const std::string &relPath)

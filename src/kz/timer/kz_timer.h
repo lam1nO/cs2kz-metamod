@@ -179,6 +179,7 @@ class KZTimerService : public KZBaseService
 private:
 	bool timerRunning {};
 	f64 currentTime {};
+	f64 bhopStartTick = -1.0;
 	u32 currentCourseGUID {};
 	f64 lastEndTime {};
 	f64 lastFalseEndTime {};
@@ -316,10 +317,7 @@ public:
 		return validTime;
 	}
 
-	f64 GetTime()
-	{
-		return currentTime;
-	}
+	f64 GetTime();
 
 	// Task 2 (SavedRuns): срез приватных полей таймера для сериализации снапшота незавершённого рана.
 	// Не мутирует состояние. Восстановление (Task 4) — отдельный RestoreFromSnapshot.

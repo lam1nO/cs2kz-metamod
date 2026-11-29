@@ -54,7 +54,7 @@ namespace KZ::replaysystem::commands
 	void StopReplay(KZPlayer *player);
 	void ListReplays(KZPlayer *player, const char *input);
 	void ToggleLegsVisibility(KZPlayer *player);
-	void LoadReplayForRecord(KZPlayer *player, RecordType type, const char *courseArg, const char *modeArg);
+	void LoadReplayForRecord(KZPlayer *player, RecordType type, const char *courseArg, const char *modeArg, u64 targetSteamId64 = 0);
 } // namespace KZ::replaysystem::commands
 
 #endif // KZ_REPLAYCOMMANDS_H

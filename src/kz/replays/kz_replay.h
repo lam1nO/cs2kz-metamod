@@ -5,8 +5,11 @@
 #include "sdk/entity/cbaseplayerweapon.h"
 #include "kz_replay.pb.h" // Protobuf definitions for replay header
 // relative to csgo/
-#define KZ_REPLAY_PATH           "kzreplays"
-#define KZ_REPLAY_DOWNLOADS_PATH KZ_REPLAY_PATH "/downloads"
+#include "kz/mode/kz_bhop.h"
+// Runtime links cs2kz/data into the instance's persistent volume.
+#define KZ_REPLAY_FILE(suffix) (KZ::bhop::Enabled() ? "addons/cs2kz/data/bhop-replays" suffix : "kzreplays" suffix)
+#define KZ_REPLAY_PATH KZ_REPLAY_FILE("")
+#define KZ_REPLAY_DOWNLOADS_PATH KZ_REPLAY_FILE("/downloads")
 
 class CSubtickMoveStep;
 class KZPlayer;

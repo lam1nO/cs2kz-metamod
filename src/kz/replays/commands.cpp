@@ -5,6 +5,7 @@
 #include "kz/jumpstats/kz_jumpstats.h"
 #include "kz/language/kz_language.h"
 #include "kz/mode/kz_mode.h"
+#include "kz/mode/kz_bhop.h"
 #include "kz/style/kz_style.h"
 #include "kz/option/kz_option.h"
 #include "kz/db/kz_db.h"
@@ -386,12 +387,12 @@ namespace KZ::replaysystem::commands
 
 		// Validate uuid format
 		char replayPath[512];
-		V_snprintf(replayPath, sizeof(replayPath), KZ_REPLAY_PATH "/%s.replay", parsedUuid.ToString().c_str());
+		V_snprintf(replayPath, sizeof(replayPath), KZ_REPLAY_FILE("/%s.replay"), parsedUuid.ToString().c_str());
 
 		if (!g_pFullFileSystem->FileExists(replayPath))
 		{
 			// Also check the downloads directory.
-			V_snprintf(replayPath, sizeof(replayPath), KZ_REPLAY_DOWNLOADS_PATH "/%s.replay", parsedUuid.ToString().c_str());
+			V_snprintf(replayPath, sizeof(replayPath), KZ_REPLAY_FILE("/downloads/%s.replay"), parsedUuid.ToString().c_str());
 			if (!g_pFullFileSystem->FileExists(replayPath))
 			{
 				// Глобал у нас отключён (KZGlobalService::RequestReplay — мёртвый путь,
@@ -444,6 +445,17 @@ namespace KZ::replaysystem::commands
 				{
 					player->languageService->PrintChat(true, false, "Replay - Wrong Map", data::GetCurrentReplay()->header.map().name().c_str(), g_pKZUtils->GetCurrentMapName().Get());
 					return;
+				}
+				const auto &header = data::GetCurrentReplay()->header;
+				if (KZ::bhop::Enabled() && header.has_run() && KZ::bhop::TickrateForMode(header.run().mode().short_name()))
+				{
+					char currentMd5[33];
+					g_pKZUtils->GetCurrentMapMD5(currentMd5, sizeof(currentMd5));
+					if (!header.map().has_md5() || !KZ_STREQI(header.map().md5().c_str(), currentMd5))
+					{
+						player->languageService->PrintChat(true, false, "BHOP - Replay Map Revision");
+						return;
+					}
 				}
 				for (u32 i = 0; i < data::GetCurrentReplay()->numEvents; i++)
 				{
@@ -1179,7 +1191,7 @@ namespace KZ::replaysystem::commands
 			return;
 		}
 		char replayPath[512];
-		V_snprintf(replayPath, sizeof(replayPath), KZ_REPLAY_PATH "/%s.replay", uuid.ToString().c_str());
+		V_snprintf(replayPath, sizeof(replayPath), KZ_REPLAY_FILE("/%s.replay"), uuid.ToString().c_str());
 		if (g_pFullFileSystem->FileExists(replayPath))
 		{
 			LoadReplay(player, uuid.ToString().c_str());
@@ -1187,7 +1199,7 @@ namespace KZ::replaysystem::commands
 		}
 
 		char downloadPath[512];
-		V_snprintf(downloadPath, sizeof(downloadPath), KZ_REPLAY_DOWNLOADS_PATH "/%s.replay", uuid.ToString().c_str());
+		V_snprintf(downloadPath, sizeof(downloadPath), KZ_REPLAY_FILE("/downloads/%s.replay"), uuid.ToString().c_str());
 		if (g_pFullFileSystem->FileExists(downloadPath))
 		{
 			LoadReplay(player, uuid.ToString().c_str());
@@ -1318,10 +1330,10 @@ namespace KZ::replaysystem::commands
 		KZGlobalService::QueryPB(params, std::move(callback));
 	}
 
-	static void LoadSPBReplay(KZPlayer *player, bool isPro, const RecordContext &ctx)
+	static void LoadSPBReplay(KZPlayer *player, bool isPro, const RecordContext &ctx, u64 targetSteamId64 = 0)
 	{
 		// У наблюдающего — серверный PB наблюдаемого (курс/режим ctx взяты от него же).
-		u64 steamID64 = player->specService->GetInfoSubject().steamId64;
+		const u64 steamID64 = targetSteamId64 ? targetSteamId64 : player->specService->GetInfoSubject().steamId64;
 		// clang-format off
 		auto onSuccess = [userID = ctx.playerUserID, isPro](std::vector<ISQLQuery *> queries)
 		{
@@ -1457,7 +1469,7 @@ namespace KZ::replaysystem::commands
 		return true;
 	}
 
-	void LoadReplayForRecord(KZPlayer *player, RecordType type, const char *courseArg, const char *modeArg)
+	void LoadReplayForRecord(KZPlayer *player, RecordType type, const char *courseArg, const char *modeArg, u64 targetSteamId64)
 	{
 		session::Scope scope(player);
 		session::Bind(player);
@@ -1500,7 +1512,7 @@ namespace KZ::replaysystem::commands
 		{
 			modeInfo = KZ::mode::GetModeInfo(subject.player->modeService);
 		}
-		if (modeInfo.id == -2)
+		if (modeInfo.id == -2 || (KZ::bhop::Enabled() && !KZ::bhop::TickrateForMode(modeInfo.shortModeName.Get())))
 		{
 			player->languageService->PrintChat(true, false, "Replay - Invalid Mode Arg");
 			return;
@@ -1546,8 +1558,8 @@ namespace KZ::replaysystem::commands
 			case RecordType::SRPro:  LoadSRReplay(player, true,  ctx); break;
 			case RecordType::GPB:    LoadGPBReplay(player, false, ctx); break;
 			case RecordType::GPBPro: LoadGPBReplay(player, true,  ctx); break;
-			case RecordType::SPB:    LoadSPBReplay(player, false, ctx); break;
-			case RecordType::SPBPro: LoadSPBReplay(player, true,  ctx); break;
+			case RecordType::SPB:    LoadSPBReplay(player, false, ctx, targetSteamId64); break;
+			case RecordType::SPBPro: LoadSPBReplay(player, true,  ctx, targetSteamId64); break;
 			// clang-format on
 			case RecordType::PB:
 			case RecordType::PBPro:
@@ -1618,6 +1630,33 @@ SCMD(kz_replay, SCFL_REPLAY | SCFL_HELP)
 	// глобального хранилища нет. Ветка одна на все четыре, чтобы разбор цели не разъехался.
 	const bool isPbKind = KZ_STREQI(arg1, "pb") || KZ_STREQI(arg1, "gpb");
 	const bool isPbProKind = KZ_STREQI(arg1, "pbpro") || KZ_STREQI(arg1, "gpbpro");
+	if (KZ::bhop::Enabled())
+	{
+		if (KZ_STREQI(arg1, "wr") || KZ_STREQI(arg1, "wrpro"))
+		{
+			LoadReplayForRecord(player, KZ_STREQI(arg1, "wr") ? RT::SR : RT::SRPro, argc >= 3 ? argv[2] : "", argc >= 4 ? argv[3] : "");
+			return true;
+		}
+		if (isPbKind || isPbProKind)
+		{
+			u64 steamID64 = 0;
+			if (argc >= 3)
+			{
+				KZPlayer *target = FindOnlinePlayerByName(argv[2]);
+				if (target)
+				{
+					steamID64 = target->GetSteamId64();
+				}
+				else if (!ParseStrictSteamId64(argv[2], steamID64))
+				{
+					player->languageService->PrintChat(true, false, "Replay - Target Not Online", argv[2]);
+					return true;
+				}
+			}
+			LoadReplayForRecord(player, isPbProKind ? RT::SPBPro : RT::SPB, "", "", steamID64);
+			return true;
+		}
+	}
 	if (isPbKind || isPbProKind)
 	{
 		// Без цели — PB наблюдаемого (у реплей-бота — владельца записи), иначе свой.

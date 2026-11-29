@@ -4,6 +4,7 @@
 #include "kz/language/kz_language.h"
 #include "kz/mappingapi/kz_mappingapi.h"
 #include "kz/mode/kz_mode.h"
+#include "kz/mode/kz_bhop.h"
 #include "kz/noclip/kz_noclip.h"
 #include "kz/racing/kz_racing.h"
 #include "kz/recording/kz_recording.h"
@@ -361,7 +362,7 @@ void KZPracService::EnterPrac()
 	const bool timerRunning = this->player->timerService->GetTimerRunning();
 	// kz_prac_run_policy 1 - «ран не засчитывается»: не замораживаем его вовсе (засчитывать
 	// нечего, если рана нет), см. ниже.
-	const bool discardRun = timerRunning && kz_prac_run_policy.Get() == 1;
+	const bool discardRun = timerRunning && (KZ::bhop::PlayerTickrate(this->player) || kz_prac_run_policy.Get() == 1);
 	if (timerRunning)
 	{
 		// !pro существует ровно для «не дай мне сломать PRO», а prac ломает его как телепорт

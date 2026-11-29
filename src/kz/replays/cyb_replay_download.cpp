@@ -250,7 +250,7 @@ namespace
 						 std::function<void(CPlayerUserId, bool, std::string)> onDone)
 	{
 		char cachedPath[512];
-		V_snprintf(cachedPath, sizeof(cachedPath), KZ_REPLAY_DOWNLOADS_PATH "/%s.replay", replayUuid.c_str());
+		V_snprintf(cachedPath, sizeof(cachedPath), KZ_REPLAY_FILE("/downloads/%s.replay"), replayUuid.c_str());
 
 		// Уже скачан раньше (кэш в downloads/) — сети не дёргаем.
 		if (g_pFullFileSystem->FileExists(cachedPath))
@@ -292,7 +292,7 @@ namespace
 				}
 
 				char replayPath[512];
-				V_snprintf(replayPath, sizeof(replayPath), KZ_REPLAY_DOWNLOADS_PATH "/%s.replay", replayUuid.c_str());
+				V_snprintf(replayPath, sizeof(replayPath), KZ_REPLAY_FILE("/downloads/%s.replay"), replayUuid.c_str());
 
 				// Синхронная запись (НЕ g_asyncFileIO->QueueWriteBuffer — тот fire-and-forget
 				// без колбэка завершения): следующий вызов LoadReplay сразу же читает

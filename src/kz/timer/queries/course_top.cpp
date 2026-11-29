@@ -7,6 +7,7 @@
 #include "utils/ctimer.h"
 #include "kz/hud/layout/gsmenu.h"
 #include "kz/mode/kz_mode.h"
+#include "kz/mode/kz_bhop.h"
 #include "kz/style/kz_style.h"
 #include "kz/hud/kz_hud.h"
 #include "utils/interfaces.h"
@@ -541,8 +542,18 @@ namespace
 
 	MaptopView g_maptop[MAXPLAYERS + 1];
 
-	constexpr const char *kMaptopModes[] = {"CKZ", "KZT", "VNL", "SKZ"};
-	constexpr const char *kBoardModes[] = {"KZT", "CKZ", "VNL", "SKZ"};
+	constexpr std::initializer_list<const char *> kMaptopModes = {"CKZ", "KZT", "VNL", "SKZ"};
+	constexpr std::initializer_list<const char *> kBoardModes = {"KZT", "CKZ", "VNL", "SKZ"};
+	constexpr std::initializer_list<const char *> kBhopModes = {KZ::bhop::Mode100, KZ::bhop::Mode128};
+
+	std::initializer_list<const char *> MaptopModes(bool boards)
+	{
+		if (KZ::bhop::Enabled())
+		{
+			return kBhopModes;
+		}
+		return boards ? kBoardModes : kMaptopModes;
+	}
 
 	void RenderMaptop(KZPlayer *player);
 
@@ -685,7 +696,7 @@ namespace
 		if ((boards || !v.styleOpen) && sscanf(id, "gf2_%d", &k) == 1 && k >= 0)
 		{
 			i32 shown = 0;
-			for (const char *mode : (boards ? kBoardModes : kMaptopModes))
+			for (const char *mode : MaptopModes(boards))
 			{
 				if (KZ::mode::GetModeInfo(CUtlString(mode)).id < 0)
 				{
@@ -949,11 +960,12 @@ namespace
 		}
 		const CUtlString curShort = KZ::mode::GetModeInfo(v.mode).shortModeName;
 		t.tier = MapTier(v.map.Get(), curShort.Get());
-		for (const char *mode : (boards ? kBoardModes : kMaptopModes))
+		for (const char *mode : MaptopModes(boards))
 		{
 			if ((boards || !v.styleOpen) && KZ::mode::GetModeInfo(CUtlString(mode)).id >= 0)
 			{
-				t.filters[2].push_back({mode, !V_stricmp(curShort.Get(), mode)});
+				const int rate = KZ::bhop::TickrateForMode(mode);
+				t.filters[2].push_back({rate ? std::to_string(rate) : mode, !V_stricmp(curShort.Get(), mode)});
 			}
 		}
 		t.headers[0] = "Место";

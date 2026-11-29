@@ -23,8 +23,7 @@
 #include <memory>
 #include <unordered_set>
 
-#define KZ_OUTBOX_PATH      "cyb_outbox"
-#define KZ_OUTBOX_DEAD_PATH KZ_OUTBOX_PATH "/dead"
+#define KZ_OUTBOX_DIR(suffix) (KZ::bhop::Enabled() ? "addons/cs2kz/data/bhop-outbox" suffix : "cyb_outbox" suffix)
 
 // Ретраер не трогает файлы моложе 30 с — их ещё пытается доставить онлайн-путь.
 static_global constexpr f64 KZ_OUTBOX_TICK_INTERVAL = 60.0;
@@ -47,7 +46,7 @@ static_global std::unordered_set<std::string> g_outboxInFlight;
 // Путь файла очереди относительно csgo/ (такой ждут utils::*File-хелперы).
 static_function std::string QueueRelPath(const std::string &name)
 {
-	return std::string(KZ_OUTBOX_PATH "/") + name;
+	return std::string(KZ_OUTBOX_DIR("/")) + name;
 }
 
 static_function void QueueAbsPath(char *buf, int bufLen, const char *relDir)
@@ -90,7 +89,7 @@ static_function void FinishQueueFile(const char *verb, const char *kind, const s
 // Ответ api 4xx — платформа отвергла навсегда, ретраи бессмысленны: в dead/ на разбор руками.
 static_function void MoveToDead(const char *kind, const std::string &runUuid, const std::string &name, const char *reason, u32 status)
 {
-	if (!utils::RenameFile(QueueRelPath(name).c_str(), (std::string(KZ_OUTBOX_DEAD_PATH "/") + name).c_str()))
+	if (!utils::RenameFile(QueueRelPath(name).c_str(), (std::string(KZ_OUTBOX_DIR("/dead/")) + name).c_str()))
 	{
 		// Каталог dead/ кто-то снёс на живом сервере — файл остаётся в очереди, увидим по логу.
 		KZ_LOG_WARN(LogChannel::General, "[cyb_outbox] dead-move failed file=%s\n", name.c_str());
@@ -279,7 +278,7 @@ struct PlatformRecordJson
 void KZOutboxService::Init()
 {
 	char absPath[1024];
-	QueueAbsPath(absPath, sizeof(absPath), KZ_OUTBOX_DEAD_PATH);
+	QueueAbsPath(absPath, sizeof(absPath), KZ_OUTBOX_DIR("/dead"));
 	std::error_code ec;
 	// Создаёт и родительский cyb_outbox/.
 	std::filesystem::create_directories(absPath, ec);
@@ -412,7 +411,7 @@ void KZOutboxService::UpdateReplayMetaUuid(const std::string &runUuid, const std
 		return;
 	}
 	meta.replayUuid = newReplayUuid;
-	meta.replayPath = std::string(KZ_REPLAY_PATH "/") + newReplayUuid + ".replay";
+	meta.replayPath = std::string(KZ_REPLAY_FILE("/")) + newReplayUuid + ".replay";
 	EnqueueReplayMeta(meta); // перезапись содержимого; имя файла (runUuid) не меняется
 	KZ_LOG_INFO(LogChannel::General, "[cyb_outbox] update kind=replay run=%s replay_uuid=%s reason=late_api_uuid\n", runUuid.c_str(),
 				newReplayUuid.c_str());
@@ -791,7 +790,7 @@ void KZOutboxService::ProcessQueue()
 	namespace fs = std::filesystem;
 
 	char absDir[1024];
-	QueueAbsPath(absDir, sizeof(absDir), KZ_OUTBOX_PATH);
+	QueueAbsPath(absDir, sizeof(absDir), KZ_OUTBOX_DIR(""));
 
 	std::error_code ec;
 	const auto now = fs::file_time_type::clock::now();

@@ -1,3 +1,4 @@
+#include "kz/mode/kz_bhop.h"
 #include "cs2kz.h"
 #include "kz/kz.h"
 #include "kz_replaysystem.h"
@@ -265,6 +266,13 @@ namespace KZ::replaysystem
 		if (!bot::IsValidBot(player->GetController()))
 		{
 			return true;
+		}
+
+		// BHop workshop maps drive moving blocks, boosters and their own
+		// native teleports through trigger outputs. Replay pose is recorded.
+		if (KZ::bhop::Enabled())
+		{
+			return false;
 		}
 
 		// Don't care about non timer triggers.

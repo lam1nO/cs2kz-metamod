@@ -356,6 +356,8 @@ namespace KZ::mapapi
 	// через info_teleport_destination "timer_start", и молча перебивать её мы не вправе.
 	bool SetCourseStartPositionFromTrigger(const char *descriptorName, CBaseTrigger *trigger, bool overwrite);
 
+	bool HasLiveTimerEndpoints(const KZCourseDescriptor *course);
+
 	// Пересчитать split/checkpoint/stage-счётчики всех курсов по текущей таблице триггеров.
 	// Валидация в OnRoundStart считает их ОДИН раз и до того, как платформа поставит свои зоны
 	// (порядок в hooks.cpp), а счётчики гейтят финиш: KZTimerService::TimerEnd отбивает ран,

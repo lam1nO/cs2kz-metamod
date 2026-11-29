@@ -2,6 +2,7 @@
 #include "kz/hud/layout/gsmenu.h"
 #include "kz/style/kz_style.h"
 #include "kz_mode_vnl.h"
+#include "kz_bhop.h"
 
 #include "filesystem.h"
 
@@ -68,6 +69,7 @@ void KZ::mode::InitModeManager()
 	}
 	ModeServiceFactory vnlFactory = [](KZPlayer *player) -> KZModeService * { return new KZVanillaModeService(player); };
 	modeManager.RegisterMode(g_PLID, "VNL", "Vanilla", vnlFactory);
+	KZ::bhop::RegisterModes();
 	KZDatabaseService::RegisterEventListener(&databaseEventListener);
 	KZOptionService::RegisterEventListener(&optionEventListener);
 	initialized = true;
@@ -253,6 +255,18 @@ void KZModeManager::UnregisterMode(PluginId id)
 
 bool KZModeManager::SwitchToMode(KZPlayer *player, const char *modeName, bool silent, bool force, bool updatePreference)
 {
+	if (KZ::bhop::Enabled() && !player->IsFakeClient())
+	{
+		const bool bhopMode = modeName && KZ::bhop::TickrateForMode(modeName) != 0;
+		if (!bhopMode || updatePreference)
+		{
+			if (!silent)
+			{
+				player->languageService->PrintChat(true, false, "BHOP - Tickrate Usage");
+			}
+			return false;
+		}
+	}
 	// Don't change mode if it doesn't exist. Instead, print a list of modes to the client.
 	if (!modeName || !V_stricmp("", modeName))
 	{
@@ -518,7 +532,9 @@ void KZDatabaseServiceEventListener_Modes::OnDatabaseSetup()
 
 void KZOptionServiceEventListener_Modes::OnPlayerPreferencesLoaded(KZPlayer *player)
 {
-	const char *mode = player->optionService->GetPreferenceStr("preferredMode", KZOptionService::GetOptionStr("defaultMode", KZ_DEFAULT_MODE));
+	const char *mode = KZ::bhop::Enabled()
+		? KZ::bhop::ModeForTickrate(player->optionService->GetPreferenceInt("bhopTickrate", KZ::bhop::DefaultTickrate()))
+		: player->optionService->GetPreferenceStr("preferredMode", KZOptionService::GetOptionStr("defaultMode", KZ_DEFAULT_MODE));
 	// Give up changing modes if the player is already in the server for a while.
 	if (player->telemetryService->GetTimeInServer() < 30.0f && !player->timerService->GetTimerRunning())
 	{

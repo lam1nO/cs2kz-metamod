@@ -20,6 +20,7 @@
 #include "kz/checkpoint/kz_checkpoint.h"
 #include "kz/lead/kz_lead.h" // GetProgressPercent — данные элемента «Прогресс»
 #include "kz/replays/kz_replaysystem.h"
+#include "kz/mode/kz_bhop.h"
 #include "kz/prac/kz_prac.h" // prac-часы в элементе таймера
 #include "kz/mode/kz_mode.h"   // GetModeShortName — строка курса
 #include "kz/style/kz_style.h" // GetStyleShortName — строка курса
@@ -114,6 +115,14 @@ void KZHUDService::UpdateTimerElement(CCSCustomHudLayout *layout, KZPlayer *sour
 		color = teleports > 0 ? prefs.timerTp : prefs.timerPro;
 	}
 
+	if (const int rate = KZ::bhop::PlayerTickrate(source))
+	{
+		if (!text.empty())
+		{
+			text += "  |  ";
+		}
+		text += "Tickrate: " + std::to_string(rate);
+	}
 	const bool show = this->IsLayoutElementEnabled(LayoutElement::Timer) && !text.empty();
 	this->UpdateLayoutElement(layout, LayoutElement::Timer, show, text.c_str(), color, force);
 

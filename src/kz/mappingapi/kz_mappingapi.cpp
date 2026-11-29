@@ -838,12 +838,12 @@ static_function MapiCourseZoneCounts Mapi_CountCourseZones(const KZCourseDescrip
 // у настоящего курса (kz_sakhalin 3818832735: "[PR#]bonus1" рядом с "[PR#]course_bonus1",
 // оба "Bonus 1" номер 2). Первый по id находился пустой — восстановленный ран уходил на него, и
 // финиш настоящего курса отвечал wrong_course.
-static_function bool Mapi_CourseHasStartZone(const KZCourseDescriptor *course)
+static_function bool Mapi_CourseHasZone(const KZCourseDescriptor *course, KzTriggerType type)
 {
 	FOR_EACH_VEC(g_mappingApi.triggers, i)
 	{
 		const KzTrigger *trigger = &g_mappingApi.triggers[i];
-		if (trigger->type != KZTRIGGER_ZONE_START || !KZ_STREQ(trigger->zone.courseDescriptor, course->entityTargetname))
+		if (trigger->type != type || !KZ_STREQ(trigger->zone.courseDescriptor, course->entityTargetname))
 		{
 			continue;
 		}
@@ -853,6 +853,11 @@ static_function bool Mapi_CourseHasStartZone(const KZCourseDescriptor *course)
 		}
 	}
 	return false;
+}
+
+bool KZ::mapapi::HasLiveTimerEndpoints(const KZCourseDescriptor *course)
+{
+	return Mapi_CourseHasZone(course, KZTRIGGER_ZONE_START) && Mapi_CourseHasZone(course, KZTRIGGER_ZONE_END);
 }
 
 // Первый курс g_sortedCourses, подходящий под match; если подходящих несколько — первый из них со
@@ -882,7 +887,7 @@ static_function const KZCourseDescriptor *Mapi_PickPlayableCourse(Match match)
 	}
 	FOR_EACH_VEC(g_sortedCourses, i)
 	{
-		if (match(g_sortedCourses[i]) && Mapi_CourseHasStartZone(g_sortedCourses[i]))
+		if (match(g_sortedCourses[i]) && Mapi_CourseHasZone(g_sortedCourses[i], KZTRIGGER_ZONE_START))
 		{
 			return g_sortedCourses[i];
 		}
@@ -952,6 +957,23 @@ void KZ::mapapi::OnRoundStart()
 		courseDescriptor->splitCount = splitCount;
 		courseDescriptor->checkpointCount = cpCount;
 		courseDescriptor->stageCount = stageCount;
+
+		if (KZ::bhop::Enabled() && !courseDescriptor->hasStartPosition && GameEntitySystem())
+		{
+			FOR_EACH_VEC(g_mappingApi.triggers, i)
+			{
+				const KzTrigger &zone = g_mappingApi.triggers[i];
+				if (zone.type != KZTRIGGER_ZONE_START || !KZ_STREQ(zone.zone.courseDescriptor, courseDescriptor->entityTargetname))
+				{
+					continue;
+				}
+				auto *trigger = dynamic_cast<CBaseTrigger *>(GameEntitySystem()->GetEntityInstance(zone.entity));
+				if (KZ::mapapi::SetCourseStartPositionFromTrigger(courseDescriptor->entityTargetname, trigger, false))
+				{
+					break;
+				}
+			}
+		}
 	}
 
 	// Обязательно ПОСЛЕ цикла (внутри него g_sortedCourses никто не читает) и обязательно ЗДЕСЬ,
@@ -2370,7 +2392,8 @@ static_function void PrintCourseTier(KZPlayer *player, const CCommand *args)
 	// привычный `!tier <курс>` значило бы наказывать игрока за нашу смену источника.
 	(void)args;
 
-	const char *url = KZOptionService::GetOptionStr("cybEmitUrl", "");
+	const bool bhop = KZ::bhop::Enabled();
+	const char *url = KZOptionService::GetOptionStr(bhop ? "bhopTierUrl" : "cybEmitUrl", "");
 	if (!url || url[0] == '\0')
 	{
 		player->languageService->PrintChat(true, false, "Tier Info - Platform Unavailable");
@@ -2391,7 +2414,8 @@ static_function void PrintCourseTier(KZPlayer *player, const CCommand *args)
 	// Режим — в api-нотацию (ckz/vnl/kzt) общим маппингом. Пустая строка = режим, которого
 	// центральное хранилище не знает: гейт остался, но он ПРО ПЛАТФОРМУ, а не про
 	// Classic/Vanilla, как было раньше, — kzt теперь проходит.
-	const char *mode = CybReplayCommon::MapMode(player->modeService->GetModeShortName());
+	const int rate = bhop ? KZ::bhop::PlayerTickrate(player) : 0;
+	const char *mode = bhop ? (rate == 100 ? "100" : rate == 128 ? "128" : "") : CybReplayCommon::MapMode(player->modeService->GetModeShortName());
 	if (!mode || mode[0] == '\0')
 	{
 		player->languageService->PrintChat(true, false, "Tier Info - Platform Mode Unsupported");
@@ -2403,10 +2427,10 @@ static_function void PrintCourseTier(KZPlayer *player, const CCommand *args)
 	{
 		fullUrl.pop_back();
 	}
-	fullUrl += "/v1/kz/maps/" + mapName + "/tier";
+	fullUrl += (bhop ? "/v1/bhop/maps/" : "/v1/kz/maps/") + mapName + "/tier";
 
 	HTTP::Request req(HTTP::Method::GET, fullUrl);
-	req.SetQuery("mode", mode);
+	req.SetQuery(bhop ? "tickrate" : "mode", mode);
 
 	// Ответ адресуем по userID, а не по указателю: игрок мог выйти за время round-trip,
 	// а слот — успеть достаться другому (тот же гард, что у PB-фетча в kz_timer.cpp).
@@ -2416,7 +2440,7 @@ static_function void PrintCourseTier(KZPlayer *player, const CCommand *args)
 
 	// clang-format off
 	req.Send(
-		[userID, requesterSteamId64, requestedMap](HTTP::Response resp)
+		[userID, requesterSteamId64, requestedMap, rate](HTTP::Response resp)
 		{
 			KZPlayer *pl = g_pKZPlayerManager->ToPlayer(userID);
 			if (!pl)
@@ -2426,7 +2450,7 @@ static_function void PrintCourseTier(KZPlayer *player, const CCommand *args)
 			// Гард переиспользования userID, как у поиска реплеев и PB-фетча: слот мог достаться
 			// другому игроку, пока летел запрос. Здесь цена ошибки меньше (чужая строка в чат,
 			// а не запуск реплея), но guard тот же — расхождение в таких местах и рождает баги.
-			if (pl->GetSteamId64() != requesterSteamId64)
+			if (pl->GetSteamId64() != requesterSteamId64 || (rate && KZ::bhop::PlayerTickrate(pl) != rate))
 			{
 				return;
 			}

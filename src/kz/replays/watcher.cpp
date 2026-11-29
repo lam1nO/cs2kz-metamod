@@ -1,13 +1,14 @@
 #include "watcher.h"
 #include "kz/replays/kz_replaysystem.h"
 #include "kz/mode/kz_mode.h"
+#include "kz/mode/kz_bhop.h"
 #include "kz/language/kz_language.h"
 #include "kz/option/kz_option.h"
 #include "kz/timer/kz_timer.h"
 #include "filesystem.h"
 #include "utils/tables.h"
 
-static const char *ARCHIVE_INDEX_PATH = KZ_REPLAY_PATH "/archive_index.txt";
+#define ARCHIVE_INDEX_PATH KZ_REPLAY_FILE("/archive_index.txt")
 
 #define CHEATER_REPLAY_TABLE_KEY "Cheater Replays - Table Name"
 #define RUN_REPLAY_TABLE_KEY     "Run Replays - Table Name"
@@ -761,6 +762,12 @@ void ReplayWatcher::ProcessRunReplays(std::vector<std::tuple<UUID_t, ReplayHeade
 			continue;
 		}
 		auto &run = hdr.run();
+		if (KZ::bhop::Enabled() && KZ::bhop::TickrateForMode(run.mode().short_name()))
+		{
+			// A deleted PB can expose any slower recorded run as the next PB.
+			runMap[uuid] = hdr;
+			continue;
+		}
 		// Styled runs (styleCount > 0) are marked as archived immediately
 		if (run.styles_size() > 0 && this->archivedIndex.find(uuid) == this->archivedIndex.end())
 		{

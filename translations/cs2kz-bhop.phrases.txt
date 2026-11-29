@@ -1,0 +1,57 @@
+"Phrases"
+{
+	"Command Description - kz_tickrate"
+	{
+		"en"		"Choose a BHop tickrate"
+		"ru"		"Выбор тикрейта BHop"
+	}
+	"Command Description - kz_bhopdiag"
+	{
+		"en"		"Print BHop movement diagnostics in the console"
+		"ru"		"Диагностика движения BHop в консоли"
+	}
+	"BHOP - Tickrate Usage"
+	{
+		"en"		"Choose a tickrate with !tickrate 100 or !tickrate 128."
+		"ru"		"Выбери тикрейт командой !tickrate 100 или !tickrate 128."
+	}
+	"BHOP - Tickrate Menu"
+	{
+		"#format"	"rate:d"
+		"en"		"Tickrate: {rate}"
+		"ru"		"Tickrate: {rate}"
+	}
+	"BHOP - Stop and Switch"
+	{
+		"#format"	"rate:d"
+		"en"		"Stop run and switch to {rate}"
+		"ru"		"Остановить забег и выбрать {rate}"
+	}
+	"BHOP - Confirm Tickrate"
+	{
+		"#format"	"rate:d"
+		"en"		"End the run and return to start? Select {rate} again or enter !tickrate {rate} confirm."
+		"ru"		"Завершить забег и вернуться на старт? Выбери {rate} ещё раз или введи !tickrate {rate} confirm."
+	}
+	"BHOP - Tickrate Selected"
+	{
+		"#format"	"rate:d"
+		"en"		"Tickrate: {blue}{rate}{default}"
+		"ru"		"Tickrate: {blue}{rate}{default}"
+	}
+	"BHOP - Leave Practice"
+	{
+		"en"		"Leave practice to change tickrate."
+		"ru"		"Выйди из практики, чтобы сменить тикрейт."
+	}
+	"BHOP - Start Unavailable"
+	{
+		"en"		"Start position unavailable. Stop the run before switching."
+		"ru"		"Точка старта недоступна. Останови забег перед сменой тикрейта."
+	}
+	"BHOP - Replay Map Revision"
+	{
+		"en"		"This replay uses a different map version."
+		"ru"		"Реплей записан на другой версии карты."
+	}
+}

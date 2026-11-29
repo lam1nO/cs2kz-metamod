@@ -4,6 +4,7 @@
 #include "kz/global/api.h"
 #include "../jumpstats/kz_jumpstats.h"
 #include "UtlStringMap.h"
+#include "bhop_rules.h"
 
 #define KZ_MODE_MANAGER_INTERFACE "KZModeManagerInterface"
 
@@ -237,6 +238,14 @@ public:
 		bool shortCmdRegistered {};
 		char md5[33] {};
 		i32 databaseID = -1;
+
+		// Two built-in BHop modes share the same MetaMod plugin ID. Their local
+		// PB/record cache keys should be independent even while SQL is offline.
+		PluginId RecordCacheID() const
+		{
+			const int tickrate = KZ::bhop::TickrateForMode(shortModeName.Get());
+			return tickrate ? -tickrate : id;
+		}
 	};
 
 	// clang-format off

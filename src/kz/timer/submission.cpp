@@ -119,8 +119,9 @@ RunSubmission::RunSubmission(KZPlayer *player)
 	// Setup mode
 	auto mode = KZ::mode::GetModeInfo(player->modeService);
 	this->mode.name = mode.shortModeName;
+	const bool bhop = KZ::bhop::TickrateForMode(this->mode.name) != 0;
 	KZ::api::Mode apiMode;
-	this->global = KZ::api::DecodeModeString(this->mode.name, apiMode);
+	this->global = !bhop && KZ::api::DecodeModeString(this->mode.name, apiMode);
 	if (!this->global)
 	{
 		if (kz_debug_announce_global.Get())
@@ -153,9 +154,9 @@ RunSubmission::RunSubmission(KZPlayer *player)
 	// clang-format off
 	KZGlobalService::WithCurrentMap([&](const std::optional<KZ::api::Map> &currentMap)
 	{
-		this->global = currentMap.has_value();
+		this->global = !bhop && currentMap.has_value();
 
-		if (!currentMap)
+		if (!this->global)
 		{
 			return;
 		}
@@ -226,7 +227,10 @@ RunSubmission::RunSubmission(KZPlayer *player)
 		}
 	}
 
-	KZ::analytics::OnRunFinished(player, *this);
+	if (!bhop)
+	{
+		KZ::analytics::OnRunFinished(player, *this);
+	}
 
 	// Metadata
 	this->metadata = player->timerService->GetCurrentRunMetadata().Get();
@@ -256,7 +260,7 @@ RunSubmission::RunSubmission(KZPlayer *player)
 	this->ticketEligible =
 		CybTickets::Eligible(!this->ticketCampaign.empty(), this->submitEligible,
 							 player->timerService->GetValidTimer(), player->pracService->IsInPrac(), this->course.number, this->styles.size());
-	if (stylesAllowedInMode)
+	if (stylesAllowedInMode && !bhop)
 	{
 		CybEmitter::Emit(*this);
 	}

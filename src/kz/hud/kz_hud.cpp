@@ -12,6 +12,7 @@
 #include "kz/option/kz_option.h"
 #include "kz/hud/share/hud_share.h" // ClearSlotState — слот отката/кулдаун обмена гасятся вместе со слотом
 #include "kz/timer/kz_timer.h"
+#include "kz/mode/kz_bhop.h"
 #include "kz/language/kz_language.h"
 #include "kz/checkpoint/kz_checkpoint.h"
 #include "kz/prac/kz_prac.h"
@@ -1177,6 +1178,12 @@ std::string KZHUDService::BuildVersionCHud(KZPlayer *dataSource, bool suppressSp
 		{
 			addLine(headSpeed);
 		}
+	}
+
+	if (const int rate = KZ::bhop::PlayerTickrate(dataSource))
+	{
+		V_snprintf(buf, sizeof(buf), "<font class='" KZ_HUD_FS_SECONDARY "'>Tickrate: <font color='" KZ_HUD_C_CYAN "'>%d</font></font>", rate);
+		addLine(buf);
 	}
 
 	// Активный курс наблюдаемого (в забеге / grace после стопа). Строки 3-4 привязаны к нему:

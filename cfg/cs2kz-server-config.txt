@@ -3,6 +3,10 @@
 	// Default mode for players.
 	"defaultMode"						"Classic"
 
+	// BHop servers opt into two separate Auto categories. Leave off for KZ.
+	"bhopEnabled"						"0"
+	"bhopDefaultTickrate"				"128"
+
 	// Default style(s) for players.
 	"defaultStyles"						""
 

@@ -74,7 +74,7 @@ bool CybReplayUpload::BuildMeta(const RunSubmission &sub, bool isServerRecord, b
 	out.uploadPro = sub.teleports == 0;
 	out.unconfirmedPb = unconfirmedPb;
 	out.timeMs = (u64)(sub.time * 1000.0 + 0.5);
-	out.replayPath = std::string(KZ_REPLAY_PATH "/") + out.replayUuid + ".replay";
+	out.replayPath = std::string(KZ_REPLAY_FILE("/")) + out.replayUuid + ".replay";
 	return true;
 }
 

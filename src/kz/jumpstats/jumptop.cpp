@@ -399,7 +399,7 @@ namespace
 				return;
 			}
 			char path[512];
-			V_snprintf(path, sizeof(path), KZ_REPLAY_PATH "/%s.replay", uuid.c_str());
+			V_snprintf(path, sizeof(path), KZ_REPLAY_FILE("/%s.replay"), uuid.c_str());
 			utils::WriteBufferToFile(path, data);
 			buffer.emplace(std::move(data));
 			TryStore();
@@ -796,8 +796,8 @@ void KZ::jumptop::StoreMovementEvidence(const UUID_t &uuid, const std::vector<ch
 static bool HasLocalJumpReplay(const std::string &uuid)
 {
 	char local[512], downloaded[512];
-	V_snprintf(local, sizeof(local), KZ_REPLAY_PATH "/%s.replay", uuid.c_str());
-	V_snprintf(downloaded, sizeof(downloaded), KZ_REPLAY_DOWNLOADS_PATH "/%s.replay", uuid.c_str());
+	V_snprintf(local, sizeof(local), KZ_REPLAY_FILE("/%s.replay"), uuid.c_str());
+	V_snprintf(downloaded, sizeof(downloaded), KZ_REPLAY_FILE("/downloads/%s.replay"), uuid.c_str());
 	return g_pFullFileSystem->FileExists(local) || g_pFullFileSystem->FileExists(downloaded);
 }
 
@@ -860,7 +860,7 @@ static_function void PlayJumpReplay(KZPlayer *player, const std::string &uuid, b
 				return;
 			}
 			char path[512];
-			V_snprintf(path, sizeof(path), KZ_REPLAY_DOWNLOADS_PATH "/%s.replay", clean.c_str());
+			V_snprintf(path, sizeof(path), KZ_REPLAY_FILE("/downloads/%s.replay"), clean.c_str());
 			if (!utils::WriteBufferToFile(path, std::vector<char>(decoded.begin(), decoded.end())))
 			{
 				player->languageService->PrintChat(true, false, "Jumptop - No Replay");
@@ -2579,13 +2579,13 @@ CON_COMMAND_F(kz_jumptop_forget, "Забыть удалённые прыжки: 
 			}
 		}
 		char path[512];
-		V_snprintf(path, sizeof(path), KZ_REPLAY_PATH "/%s.replay", uuid.c_str());
+		V_snprintf(path, sizeof(path), KZ_REPLAY_FILE("/%s.replay"), uuid.c_str());
 		if (g_pFullFileSystem->FileExists(path))
 		{
 			utils::RemoveFile(path);
 			files++;
 		}
-		V_snprintf(path, sizeof(path), KZ_REPLAY_DOWNLOADS_PATH "/%s.replay", uuid.c_str());
+		V_snprintf(path, sizeof(path), KZ_REPLAY_FILE("/downloads/%s.replay"), uuid.c_str());
 		if (g_pFullFileSystem->FileExists(path))
 		{
 			utils::RemoveFile(path);

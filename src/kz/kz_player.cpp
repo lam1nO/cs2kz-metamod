@@ -15,6 +15,7 @@
 #include "measure/kz_measure.h"
 #include "zones/kz_zones.h"
 #include "mode/kz_mode.h"
+#include "mode/kz_bhop.h"
 #include "noclip/kz_noclip.h"
 #include "option/kz_option.h"
 #include "paint/kz_paint.h"
@@ -160,7 +161,9 @@ void KZPlayer::Reset()
 	// 09-10.09) новый игрок наследовал бы чужой выбор.
 	this->pistolService->Reset();
 
-	g_pKZModeManager->SwitchToMode(this, KZOptionService::GetOptionStr("defaultMode", KZ_DEFAULT_MODE), true, true, false);
+	const char *defaultMode = KZ::bhop::Enabled() ? KZ::bhop::ModeForTickrate(KZ::bhop::DefaultTickrate())
+		: KZOptionService::GetOptionStr("defaultMode", KZ_DEFAULT_MODE);
+	g_pKZModeManager->SwitchToMode(this, defaultMode, true, true, false);
 	g_pKZStyleManager->ClearStyles(this, true, false);
 	CSplitString styles(KZOptionService::GetOptionStr("defaultStyles"), ",");
 	FOR_EACH_VEC(styles, i)

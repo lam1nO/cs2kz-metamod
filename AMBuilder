@@ -165,6 +165,7 @@ def configure_main(sdk_target, sdk, cxx):
     os.path.join(builder.sourcePath, 'src', 'kz', 'ztopwatch', 'kz_ztopwatch.cpp'),
     os.path.join(builder.sourcePath, 'src', 'kz', 'mode', 'kz_mode_manager.cpp'),
     os.path.join(builder.sourcePath, 'src', 'kz', 'mode', 'kz_mode_vnl.cpp'),
+    os.path.join(builder.sourcePath, 'src', 'kz', 'mode', 'kz_bhop.cpp'),
     os.path.join(builder.sourcePath, 'src', 'kz', 'noclip', 'kz_noclip.cpp'),
     os.path.join(builder.sourcePath, 'src', 'kz', 'prac', 'kz_prac.cpp'),
     os.path.join(builder.sourcePath, 'src', 'kz', 'prac', 'commands.cpp'),

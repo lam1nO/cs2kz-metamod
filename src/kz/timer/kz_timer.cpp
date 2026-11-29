@@ -4,6 +4,7 @@
 #include "kz/global/kz_global.h"
 #include "kz/language/kz_language.h"
 #include "kz/mode/kz_mode.h"
+#include "kz/mode/kz_bhop.h"
 #include "kz/style/kz_style.h"
 #include "kz/noclip/kz_noclip.h"
 #include "kz/option/kz_option.h"
@@ -295,6 +296,16 @@ bool KZTimerService::CanStartRunHere()
 	// clang-format on
 }
 
+f64 KZTimerService::GetTime()
+{
+	if (this->timerRunning && this->bhopStartTick >= 0.0)
+	{
+		const auto elapsed = KZ::bhop::ElapsedSeconds(this->bhopStartTick, KZ::bhop::SimulationTick(this->player));
+		return MAX(elapsed, 0.0);
+	}
+	return this->currentTime;
+}
+
 bool KZTimerService::TimerStart(const KZCourseDescriptor *courseDesc, bool playSound)
 {
 	// Курсовое условие осталось здесь: prac-часы курса не ведут (см. CanStartRunHere).
@@ -306,6 +317,18 @@ bool KZTimerService::TimerStart(const KZCourseDescriptor *courseDesc, bool playS
 	{
 		Warning("[KZ] Timer start failed: Mode name is too long!");
 		return false;
+	}
+
+	const bool bhop = KZ::bhop::PlayerTickrate(this->player) != 0;
+	if (bhop)
+	{
+		Vector velocity;
+		this->player->GetVelocity(&velocity);
+		const f32 startSpeed = velocity.Length2D();
+		if (!courseDesc->hasStartPosition || !KZ::mapapi::HasLiveTimerEndpoints(courseDesc) || !std::isfinite(startSpeed) || startSpeed > 300.0f)
+		{
+			return false;
+		}
 	}
 
 	bool allowStart = true;
@@ -322,8 +345,16 @@ bool KZTimerService::TimerStart(const KZCourseDescriptor *courseDesc, bool playS
 	// Since the player was still in the trigger for half a tick, we need to offset by half a tick if we started in a half tick.
 	// So the current time should be subtracted by the difference between server curtime and client curtime at the moment of starting the timer,
 	// That way when we increment by full tick intervals in OnPhysicsSimulatePost, the time will be correct.
-	this->currentTime = g_pKZUtils->GetGlobals()->curtime - g_pKZUtils->GetServerGlobals()->curtime;
-	assert(this->currentTime <= 0 && this->currentTime > -ENGINE_FIXED_TICK_INTERVAL);
+	if (bhop)
+	{
+		this->bhopStartTick = KZ::bhop::SimulationTick(this->player);
+		this->currentTime = 0.0;
+	}
+	else
+	{
+		this->currentTime = g_pKZUtils->GetGlobals()->curtime - g_pKZUtils->GetServerGlobals()->curtime;
+		assert(this->currentTime <= 0 && this->currentTime > -ENGINE_FIXED_TICK_INTERVAL);
+	}
 	this->timerRunning = true;
 	// Новый ран с нуля: пол ТП прошлого восстановленного рана к нему не относится (T-19).
 	this->player->checkpointService->ClearTeleportFloor();
@@ -389,7 +420,10 @@ bool KZTimerService::TimerStart(const KZCourseDescriptor *courseDesc, bool playS
 	}
 
 	this->validTime = true;
-	KZ::analytics::Start(this->player);
+	if (!bhop)
+	{
+		KZ::analytics::Start(this->player);
+	}
 	this->shouldAnnounceMissedTime = true;
 	this->shouldAnnounceMissedProTime = true;
 
@@ -397,7 +431,7 @@ bool KZTimerService::TimerStart(const KZCourseDescriptor *courseDesc, bool playS
 	KZ_LOG_INFO(LogChannel::Timer, "[cyb] run_start steam_id=%llu map=%s course=%s mode=%s\n", this->player->GetSteamId64(false),
 				g_pKZUtils->GetCurrentMapName().Get(), courseDesc->name, this->player->modeService->GetModeName());
 
-	this->UpdateCurrentCompareType(ToPBDataKey(KZ::mode::GetModeInfo(this->player->modeService).id, courseDesc->guid));
+	this->UpdateCurrentCompareType(ToPBDataKey(KZ::mode::GetModeInfo(this->player->modeService).RecordCacheID(), courseDesc->guid));
 
 	if (playSound)
 	{
@@ -491,8 +525,20 @@ bool KZTimerService::TimerEnd(const KZCourseDescriptor *courseDesc)
 		return false;
 	}
 
-	f32 time = this->GetTime() + g_pKZUtils->GetServerGlobals()->frametime;
-	u32 teleportsUsed = this->player->checkpointService->GetTeleportCount();
+	const bool bhop = this->bhopStartTick >= 0.0;
+	const u32 teleportsUsed = this->player->checkpointService->GetTeleportCount();
+	if (bhop && (teleportsUsed != 0 || !this->validTime))
+	{
+		this->TimerStop(true, "bhop_invalid_run");
+		return false;
+	}
+	const f64 elapsed = this->GetTime();
+	const f64 time = bhop ? std::round(elapsed * 1000000.0) / 1000000.0
+		: static_cast<f32>(elapsed + g_pKZUtils->GetServerGlobals()->frametime);
+	if (bhop && time <= 0.0)
+	{
+		return false;
+	}
 
 	bool allowEnd = true;
 	FOR_EACH_VEC(eventListeners, i)
@@ -507,6 +553,7 @@ bool KZTimerService::TimerEnd(const KZCourseDescriptor *courseDesc)
 	}
 	// Update current time for one last time.
 	this->currentTime = time;
+	this->bhopStartTick = -1.0;
 
 	this->timerRunning = false;
 	this->lastEndTime = g_pKZUtils->GetServerGlobals()->curtime;
@@ -556,7 +603,9 @@ bool KZTimerService::TimerStop(bool playSound, const char *reason)
 	{
 		KZ::analytics::Stop(this->player);
 	}
+	this->currentTime = this->GetTime();
 	this->timerRunning = false;
+	this->bhopStartTick = -1.0;
 	this->player->checkpointService->ClearTeleportFloor();
 	// Главный класс багрепортов — «таймер сбросился сам». Одна строка с причиной
 	// закрывает разбор без воспроизведения. Событие редкое (раз на ран), не на тик.
@@ -711,6 +760,10 @@ void KZTimerService::ForcePause()
 		return;
 	}
 
+	if (this->bhopStartTick >= 0.0)
+	{
+		this->TimerStop(true, "bhop_pause");
+	}
 	this->paused = true;
 	KZ::analytics::Stop(this->player);
 	this->pausedOnLadder = this->player->GetMoveType() == MOVETYPE_LADDER;
@@ -1047,6 +1100,7 @@ void KZTimerService::Reset()
 	this->ClearPBCache();
 	this->timerRunning = {};
 	this->currentTime = {};
+	this->bhopStartTick = -1.0;
 	this->currentCourseGUID = 0;
 	this->lastEndTime = {};
 	this->lastFalseEndTime = {};
@@ -1074,7 +1128,10 @@ void KZTimerService::OnPhysicsSimulatePost()
 {
 	if (this->player->IsAlive() && this->GetTimerRunning() && !this->GetPaused())
 	{
-		this->currentTime += ENGINE_FIXED_TICK_INTERVAL;
+		if (this->bhopStartTick < 0.0)
+		{
+			this->currentTime += ENGINE_FIXED_TICK_INTERVAL;
+		}
 		this->CheckMissedTime();
 	}
 }
@@ -1228,6 +1285,12 @@ void KZTimerService::OnRoundStart()
 
 void KZTimerService::OnTeleport(const Vector *newPosition, const QAngle *newAngles, const Vector *newVelocity)
 {
+	// The command/manual paths execute outside player movement. Map triggers
+	// encountered by native swept movement still belong to the route.
+	if (this->bhopStartTick >= 0.0 && newPosition && !this->player->processingMovement)
+	{
+		this->TimerStop(true, "bhop_manual_teleport");
+	}
 	if (newPosition || newAngles || newVelocity)
 	{
 		KZ::analytics::Teleport(this->player);
@@ -1340,7 +1403,7 @@ void KZTimerService::SetCompareTarget(const char *typeString)
 	this->player->optionService->SetPreferenceInt("preferredCompareType", this->preferredCompareType);
 	if (this->GetCourse())
 	{
-		this->UpdateCurrentCompareType(ToPBDataKey(KZ::mode::GetModeInfo(this->player->modeService).id, this->GetCourse()->guid));
+		this->UpdateCurrentCompareType(ToPBDataKey(KZ::mode::GetModeInfo(this->player->modeService).RecordCacheID(), this->GetCourse()->guid));
 	}
 }
 
@@ -1493,7 +1556,7 @@ bool KZTimerService::GetHudPBTime(f64 &outTime, const KZCourseDescriptor *course
 	auto modeInfo = KZ::mode::GetModeInfo(this->player->modeService->GetModeName());
 	if (this->player->styleServices.Count() > 0)
 	{
-		return this->GetStyledHudTime(outTime, ToPBDataKey(modeInfo.id, course->guid), pro, styledPBCache);
+		return this->GetStyledHudTime(outTime, ToPBDataKey(modeInfo.RecordCacheID(), course->guid), pro, styledPBCache);
 	}
 	// ЛУЧШЕЕ из двух источников, а НЕ «платформенный, иначе локальный» (правка 18.08 по
 	// багрепорту «в худе PB/WR замерли с загрузки карты, а !pb/!wr правы»).
@@ -1539,7 +1602,7 @@ bool KZTimerService::GetHudPBTime(f64 &outTime, const KZCourseDescriptor *course
 	// ключу не знала ничего» — разные события, и смешивать их в одном счётчике нельзя. Ценна
 	// именно первая: она и означает, что платформенный кэш устарел.
 	const bool platformHitPb = best > 0;
-	PBDataKey key = ToPBDataKey(modeInfo.id, course->guid);
+	PBDataKey key = ToPBDataKey(modeInfo.RecordCacheID(), course->guid);
 	const f64 ourPb = HudRecordTime(this->GetCompareTargetForType(COMPARE_SPB, key), pro);
 	if (ourPb > 0 && (best <= 0 || ourPb < best))
 	{
@@ -1578,7 +1641,7 @@ bool KZTimerService::GetHudWorldRecordTime(f64 &outTime, const KZCourseDescripto
 	auto modeInfo = KZ::mode::GetModeInfo(this->player->modeService->GetModeName());
 	if (this->player->styleServices.Count() > 0)
 	{
-		return this->GetStyledHudTime(outTime, ToPBDataKey(modeInfo.id, course->guid), pro, styledRecordCache);
+		return this->GetStyledHudTime(outTime, ToPBDataKey(modeInfo.RecordCacheID(), course->guid), pro, styledRecordCache);
 	}
 	// ЛУЧШЕЕ из двух источников — обоснование целиком в GetHudPBTime выше (та же правка 18.08).
 	// Коротко: платформенный кэш наполняется один раз на загрузке карты, локальный (srCache/
@@ -1610,7 +1673,7 @@ bool KZTimerService::GetHudWorldRecordTime(f64 &outTime, const KZCourseDescripto
 	// !maptop и сайтом. Оставлен крайним фолбэком, как и до правки 18.08. Подробнее — в
 	// GetHudPBTime выше.
 	const bool platformHitWr = best > 0; // см. GetHudPBTime: считаем только реальную победу
-	PBDataKey key = ToPBDataKey(modeInfo.id, course->guid);
+	PBDataKey key = ToPBDataKey(modeInfo.RecordCacheID(), course->guid);
 	const f64 ourWr = HudRecordTime(this->GetCompareTargetForType(COMPARE_SR, key), pro);
 	if (ourWr > 0 && (best <= 0 || ourWr < best))
 	{
@@ -2111,10 +2174,10 @@ void KZTimerService::UpdateLocalRecordCache()
 				const auto mask = (u64)result->GetInt64(4);
 				if (mask)
 				{
-					KZTimerService::styledRecordCache[mask][ToPBDataKey(modeInfo.id, course->guid)][0] = result->GetFloat(0);
+					KZTimerService::styledRecordCache[mask][ToPBDataKey(modeInfo.RecordCacheID(), course->guid)][0] = result->GetFloat(0);
 					continue;
 				}
-				KZTimerService::InsertRecordToCache(result->GetFloat(0), course, modeInfo.id, true, false, result->GetString(3));
+				KZTimerService::InsertRecordToCache(result->GetFloat(0), course, modeInfo.RecordCacheID(), true, false, result->GetString(3));
 			}
 		}
 		result = queries[1]->GetResultSet();
@@ -2135,10 +2198,10 @@ void KZTimerService::UpdateLocalRecordCache()
 				const auto mask = (u64)result->GetInt64(4);
 				if (mask)
 				{
-					KZTimerService::styledRecordCache[mask][ToPBDataKey(modeInfo.id, course->guid)][1] = result->GetFloat(0);
+					KZTimerService::styledRecordCache[mask][ToPBDataKey(modeInfo.RecordCacheID(), course->guid)][1] = result->GetFloat(0);
 					continue;
 				}
-				KZTimerService::InsertRecordToCache(result->GetFloat(0), course, modeInfo.id, false, false, result->GetString(3));
+				KZTimerService::InsertRecordToCache(result->GetFloat(0), course, modeInfo.RecordCacheID(), false, false, result->GetString(3));
 			}
 		}
 	};
@@ -2324,7 +2387,7 @@ void KZTimerService::CheckMissedTime()
 	}
 	auto modeInfo = KZ::mode::GetModeInfo(this->player->modeService->GetModeName());
 
-	PBDataKey key = ToPBDataKey(modeInfo.id, course->guid);
+	PBDataKey key = ToPBDataKey(modeInfo.RecordCacheID(), course->guid);
 
 	// Check if there is personal best data for this mode and course.
 	auto pb = this->GetCompareTarget(key);
@@ -2386,7 +2449,7 @@ void KZTimerService::ShowSplitText(u32 currentSplit)
 	}
 
 	auto modeInfo = KZ::mode::GetModeInfo(this->player->modeService->GetModeName());
-	PBDataKey key = ToPBDataKey(modeInfo.id, course->guid);
+	PBDataKey key = ToPBDataKey(modeInfo.RecordCacheID(), course->guid);
 
 	// Check if there is personal best data for this mode and course.
 	const PBData *pb = this->GetCompareTarget(key);
@@ -2439,7 +2502,7 @@ void KZTimerService::ShowCheckpointText(u32 currentCheckpoint)
 	}
 
 	auto modeInfo = KZ::mode::GetModeInfo(this->player->modeService->GetModeName());
-	PBDataKey key = ToPBDataKey(modeInfo.id, course->guid);
+	PBDataKey key = ToPBDataKey(modeInfo.RecordCacheID(), course->guid);
 
 	// Check if there is personal best data for this mode and course.
 	const PBData *pb = this->GetCompareTarget(key);
@@ -2493,7 +2556,7 @@ void KZTimerService::ShowStageText()
 	// бралась одна цель по предпочтению игрока. Ран без ТП сравнивается с PRO-временами (если они
 	// есть), с ТП — с общими. Нет данных — кусок просто не печатается.
 	auto modeInfo = KZ::mode::GetModeInfo(this->player->modeService->GetModeName());
-	PBDataKey key = ToPBDataKey(modeInfo.id, course->guid);
+	PBDataKey key = ToPBDataKey(modeInfo.RecordCacheID(), course->guid);
 	const bool pro = this->player->checkpointService->GetTeleportCount() == 0;
 	auto diffPart = [&](const PBData *target, const char *phrase) -> std::string
 	{
@@ -2589,10 +2652,10 @@ void KZTimerService::UpdateLocalPBCache()
 				const auto mask = (u64)result->GetInt64(4);
 				if (mask)
 				{
-					pl->timerService->styledPBCache[mask][ToPBDataKey(modeInfo.id, course->guid)][0] = result->GetFloat(0);
+					pl->timerService->styledPBCache[mask][ToPBDataKey(modeInfo.RecordCacheID(), course->guid)][0] = result->GetFloat(0);
 					continue;
 				}
-				pl->timerService->InsertPBToCache(result->GetFloat(0), course, modeInfo.id, true, false, result->GetString(3));
+				pl->timerService->InsertPBToCache(result->GetFloat(0), course, modeInfo.RecordCacheID(), true, false, result->GetString(3));
 			}
 		}
 		result = queries[1]->GetResultSet();
@@ -2613,10 +2676,10 @@ void KZTimerService::UpdateLocalPBCache()
 				const auto mask = (u64)result->GetInt64(4);
 				if (mask)
 				{
-					pl->timerService->styledPBCache[mask][ToPBDataKey(modeInfo.id, course->guid)][1] = result->GetFloat(0);
+					pl->timerService->styledPBCache[mask][ToPBDataKey(modeInfo.RecordCacheID(), course->guid)][1] = result->GetFloat(0);
 					continue;
 				}
-				pl->timerService->InsertPBToCache(result->GetFloat(0), course, modeInfo.id, false, false, result->GetString(3));
+				pl->timerService->InsertPBToCache(result->GetFloat(0), course, modeInfo.RecordCacheID(), false, false, result->GetString(3));
 			}
 		}
 	};

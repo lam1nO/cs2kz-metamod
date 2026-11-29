@@ -6,6 +6,7 @@
 #include "kz/language/kz_language.h"
 #include "kz/mappingapi/kz_mappingapi.h"
 #include "kz/mode/kz_mode.h"
+#include "kz/mode/kz_bhop.h"
 #include "kz/prac/kz_prac.h"
 #include "kz/recording/kz_recording.h"
 #include "kz/style/kz_style.h"
@@ -383,6 +384,10 @@ bool KZSavedRunService::ApplySnapshot(i32 course, u32 tpCount, const std::string
 
 void KZSavedRunService::SaveOnDisconnect()
 {
+	if (KZ::bhop::Enabled())
+	{
+		return;
+	}
 	// Guard здесь — только "таймер активен" (paused неважно, спека п.4). БД-готовность
 	// и наличие активного курса проверяет сам KZDatabaseService::SaveRun — не дублируем.
 	//
@@ -449,6 +454,10 @@ void KZSavedRunService::SaveOnDisconnect()
 
 void KZSavedRunService::TryRestoreOnSpawn()
 {
+	if (KZ::bhop::Enabled())
+	{
+		return;
+	}
 	if (this->restoreAttempted || this->fetchStarted)
 	{
 		return;

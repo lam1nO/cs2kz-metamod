@@ -1,6 +1,7 @@
 #pragma once
 
 #include "nopre_rules.h"
+#include "kz/mode/bhop_rules.h"
 
 #include <algorithm>
 #include <string>
@@ -15,6 +16,10 @@ namespace KZ::style
 	// Callers pass the canonical short names from the mode and style registries.
 	inline bool CanUseStyleInMode(std::string_view style, std::string_view mode)
 	{
+		if (KZ::bhop::TickrateForMode(mode))
+		{
+			return false;
+		}
 		if (style == LegacyJumpName)
 		{
 			return mode == "VNL";

@@ -58,10 +58,10 @@ namespace
 	ReadResult ReadReplayFile(const char *uuid, std::vector<char> &out, std::string &usedPath)
 	{
 		char path[512];
-		V_snprintf(path, sizeof(path), KZ_REPLAY_PATH "/%s.replay", uuid);
+		V_snprintf(path, sizeof(path), KZ_REPLAY_FILE("/%s.replay"), uuid);
 		if (!g_pFullFileSystem->FileExists(path))
 		{
-			V_snprintf(path, sizeof(path), KZ_REPLAY_DOWNLOADS_PATH "/%s.replay", uuid);
+			V_snprintf(path, sizeof(path), KZ_REPLAY_FILE("/downloads/%s.replay"), uuid);
 			if (!g_pFullFileSystem->FileExists(path))
 			{
 				return ReadResult::NotFound;
@@ -128,9 +128,8 @@ CON_COMMAND_F(kz_awr_debug, "Explain the AWR cut of one replay file. Usage: kz_a
 	// кириллица в них приезжает мусором (комментарии по-русски, вывод — нет).
 	if (read == ReadResult::NotFound)
 	{
-		Msg("[cyb_awr] kz_awr_debug uuid=%s: file not found locally (neither " KZ_REPLAY_PATH " nor " KZ_REPLAY_DOWNLOADS_PATH
-			"). Play it once first: !replay %s\n",
-			uuid.c_str(), uuid.c_str());
+		Msg("[cyb_awr] kz_awr_debug uuid=%s: file not found locally (neither %s nor %s). Play it once first: !replay %s\n",
+			uuid.c_str(), KZ_REPLAY_PATH, KZ_REPLAY_DOWNLOADS_PATH, uuid.c_str());
 		fflush(stdout);
 		return;
 	}
