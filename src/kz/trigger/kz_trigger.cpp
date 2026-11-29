@@ -23,6 +23,7 @@ void KZTriggerService::Reset()
 	this->rngEndedPawn = {};
 	this->rngDiscontinuity = 0;
 	this->missedLandingPushes = 0;
+	this->syncedLandingPushes = 0;
 	this->modifiers = {};
 	this->lastModifiers = {};
 	this->antiBhopActive = {};

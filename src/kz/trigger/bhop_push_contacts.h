@@ -7,6 +7,25 @@
 
 namespace KZ::bhop
 {
+	template <typename Velocity>
+	bool ReconcileNativePushVelocity(const Velocity &moveBefore, const Velocity &moveAfter, const Velocity &pawnBefore,
+		const Velocity &pawnAfter, bool otherAuthoritativeChange, Velocity &reconciled)
+	{
+		if (otherAuthoritativeChange || moveAfter != moveBefore || !(pawnAfter != pawnBefore))
+		{
+			return false;
+		}
+		// The pawn still has its pre-landing velocity. Transfer only the
+		// delta written by the native callback, including any vertical push.
+		const Velocity velocity = moveAfter + (pawnAfter - pawnBefore);
+		if (!velocity.IsValid())
+		{
+			return false;
+		}
+		reconciled = velocity;
+		return true;
+	}
+
 	inline bool HasNativePushProjection(float speed, float projected)
 	{
 		// Air input can supply up to 30 units in a target window. A partial

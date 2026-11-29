@@ -367,13 +367,14 @@ namespace KZ::bhop
 		const int tickrate = PlayerTickrate(&player);
 		player.PrintConsole(false, false, format, eligible, downhill, uphill, edge, trigger, telehop, tickrate);
 		META_CONPRINTF(format, eligible, downhill, uphill, edge, trigger, telehop, tickrate);
-		constexpr auto predictions = "[bhop] rngfix predicted=%llu first_dest=%llu first_trace=%llu plain_teleports=%llu missed_push=%llu\n";
+		constexpr auto predictions = "[bhop] rngfix predicted=%llu first_dest=%llu first_trace=%llu plain_teleports=%llu missed_push=%llu native_push_sync=%llu\n";
 		const auto predicted = static_cast<unsigned long long>(this->predictedContacts);
 		const auto firstDest = static_cast<unsigned long long>(this->suppliedDestinations);
 		const auto firstTrace = static_cast<unsigned long long>(this->suppliedTraces);
 		const auto plain = static_cast<unsigned long long>(this->plainTeleports);
 		const auto missedPush = static_cast<unsigned long long>(player.triggerService->GetMissedLandingPushes());
-		player.PrintConsole(false, false, predictions, predicted, firstDest, firstTrace, plain, missedPush);
-		META_CONPRINTF(predictions, predicted, firstDest, firstTrace, plain, missedPush);
+		const auto nativePushSync = static_cast<unsigned long long>(player.triggerService->GetSyncedLandingPushes());
+		player.PrintConsole(false, false, predictions, predicted, firstDest, firstTrace, plain, missedPush, nativePushSync);
+		META_CONPRINTF(predictions, predicted, firstDest, firstTrace, plain, missedPush, nativePushSync);
 	}
 }

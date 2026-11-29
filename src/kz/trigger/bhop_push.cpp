@@ -158,15 +158,21 @@ int KZTriggerService::TouchLandingPushes(const Vector &origin, const Vector &gro
 		}
 		this->player->GetOrigin(&nextOrigin);
 		this->player->GetVelocity(&nextVelocity);
-		if (auto *contact = this->pushContacts.Find(handle.ToInt()); contact
-			&& (nextVelocity != before || pawn->m_vecAbsVelocity() != beforePawn || pawn->m_vecBaseVelocity() != beforeCarry
-				|| move->m_vecFrameVelocityDelta != beforeDelta))
+		const Vector afterPawn = pawn->m_vecAbsVelocity();
+		const bool mapChanged = nextOrigin != origin || this->rngDiscontinuity != discontinuity;
+		const bool carryChanged = pawn->m_vecBaseVelocity() != beforeCarry || move->m_vecFrameVelocityDelta != beforeDelta;
+		Vector reconciled;
+		if (KZ::bhop::ReconcileNativePushVelocity(before, nextVelocity, beforePawn, afterPawn, mapChanged || carryChanged, reconciled))
+		{
+			move->m_vecVelocity = reconciled;
+			++this->syncedLandingPushes;
+		}
+		if (auto *contact = this->pushContacts.Find(handle.ToInt()); contact && (nextVelocity != before || afterPawn != beforePawn || carryChanged))
 		{
 			contact->missedPushPending = false;
 			contact->pulseTick = tick;
 		}
-		if (nextOrigin != origin || nextVelocity != before || pawn->m_vecAbsVelocity() != beforePawn
-			|| this->rngDiscontinuity != discontinuity)
+		if (mapChanged || nextVelocity != before || afterPawn != beforePawn)
 		{
 			break;
 		}

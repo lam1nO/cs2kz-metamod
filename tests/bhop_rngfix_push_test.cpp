@@ -1,11 +1,35 @@
 #include "kz/trigger/bhop_push_contacts.h"
 
 #include <cassert>
+#include <cmath>
+#include <limits>
 
 using namespace KZ::bhop;
 
+struct TestVelocity
+{
+	float x, y, z;
+
+	bool operator!=(const TestVelocity &other) const { return x != other.x || y != other.y || z != other.z; }
+	TestVelocity operator+(const TestVelocity &other) const { return {x + other.x, y + other.y, z + other.z}; }
+	TestVelocity operator-(const TestVelocity &other) const { return {x - other.x, y - other.y, z - other.z}; }
+	bool IsValid() const { return std::isfinite(x) && std::isfinite(y) && std::isfinite(z); }
+};
+
 int main()
 {
+	const TestVelocity landed {0.0f, 0.0f, 0.0f};
+	const TestVelocity incomingPawn {4.0f, -5.0f, -163.484f};
+	TestVelocity repaired {};
+	assert(ReconcileNativePushVelocity(landed, landed, incomingPawn, {184.0f, -5.0f, -163.484f}, false, repaired));
+	assert(repaired.x == 180.0f && repaired.y == 0.0f && repaired.z == 0.0f);
+	assert(ReconcileNativePushVelocity(landed, landed, incomingPawn, {4.0f, -5.0f, -103.484f}, false, repaired));
+	assert(repaired.x == 0.0f && repaired.y == 0.0f && std::abs(repaired.z - 60.0f) < 0.001f);
+	assert(!ReconcileNativePushVelocity(landed, {180.0f, 0.0f, 0.0f}, incomingPawn, {184.0f, -5.0f, -163.484f}, false, repaired));
+	assert(!ReconcileNativePushVelocity(landed, landed, incomingPawn, {184.0f, -5.0f, -163.484f}, true, repaired));
+	assert(!ReconcileNativePushVelocity(landed, landed, incomingPawn, incomingPawn, false, repaired));
+	assert(!ReconcileNativePushVelocity(landed, landed, incomingPawn, {std::numeric_limits<float>::infinity(), -5.0f, -163.484f}, false, repaired));
+
 	assert(!HasNativePushProjection(180.0f, 24.0f)); // ordinary movement along the push axis
 	assert(!HasNativePushProjection(180.0f, -180.0f)); // unrelated opposite movement
 	assert(HasNativePushProjection(180.0f, 179.9f)); // queued native push

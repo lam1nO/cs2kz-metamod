@@ -108,6 +108,7 @@ private:
 	int rngEndedTick {};
 	uint64_t rngDiscontinuity {};
 	u64 missedLandingPushes {};
+	u64 syncedLandingPushes {};
 	bool WasRngContactEnded(CEntityHandle trigger, CEntityHandle pawn) const;
 	void RememberRngContactEnd(CEntityHandle trigger, CEntityHandle pawn);
 	bool HasRngGroundGap(CBaseTrigger *trigger, CCSPlayerPawn *pawn, const Vector &origin, const bbox_t &bounds) const;
@@ -211,6 +212,7 @@ public:
 	void FinishGapPushContacts(bool all = false);
 	void ApplyMissedLandingPush();
 	u64 GetMissedLandingPushes() const { return this->missedLandingPushes; }
+	u64 GetSyncedLandingPushes() const { return this->syncedLandingPushes; }
 
 	// Update the list of triggers that the player is touching, and call StartTouch/EndTouch appropriately.
 	void UpdateTriggerTouchList();
