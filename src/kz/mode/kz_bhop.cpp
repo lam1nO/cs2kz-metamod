@@ -79,7 +79,9 @@ namespace
 
 		void Init() override
 		{
-			if (this->player->GetClient() && !this->player->IsFakeClient())
+			KZVanillaModeService::Init();
+			if (this->player->GetClient() && !this->player->IsFakeClient() && bhopStopSpeed.IsValidRef()
+				&& bhopStopSpeed.IsConVarDataAvailable())
 			{
 				const CVValue_t value {this->groundRules.stopSpeed};
 				utils::SendConVarValue(this->player->GetPlayerSlot(), bhopStopSpeed, &value);
@@ -134,7 +136,8 @@ namespace
 		void Cleanup() override
 		{
 			this->OnFrictionPost();
-			if (this->player->GetClient() && !this->player->IsFakeClient() && bhopStopSpeed.IsValidRef())
+			if (this->player->GetClient() && !this->player->IsFakeClient() && bhopStopSpeed.IsValidRef()
+				&& bhopStopSpeed.IsConVarDataAvailable())
 			{
 				const CVValue_t value {bhopStopSpeed.Get()};
 				utils::SendConVarValue(this->player->GetPlayerSlot(), bhopStopSpeed, &value);

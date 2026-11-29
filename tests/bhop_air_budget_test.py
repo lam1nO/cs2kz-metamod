@@ -18,8 +18,12 @@ def extract_method(signature):
 
 config = extract_method('const CVValue_t *GetModeConVarValues()')
 hook = extract_method('void OnAirAccelerate(')
+vanilla = (mode / 'kz_mode_vnl.cpp').read_text()
+vanilla_init_start = vanilla.index('void KZVanillaModeService::Init()')
+vanilla_init = vanilla[vanilla_init_start:vanilla.index('\n}', vanilla_init_start) + 2] + '\n'
 ground_hooks = ''.join(extract_method(signature) for signature in (
-    'void OnPlayerMove()', 'void OnFriction()', 'void OnFrictionPost()', 'bool IsWalkingDry()', 'bool IsWalkingOnGround()',
+    'void Init()', 'void Cleanup()', 'void OnPlayerMove()', 'void OnFriction()', 'void OnFrictionPost()',
+    'bool IsWalkingDry()', 'bool IsWalkingOnGround()',
 ))
 
 fixture = r'''
@@ -37,11 +41,34 @@ struct CVValue_t {
 };
 struct StopSpeed {
     CVValue_t value {91.0f};
-    bool IsValidRef() const { return true; }
-    bool IsConVarDataAvailable() const { return true; }
+    bool valid = true;
+    bool hasData = true;
+    bool IsValidRef() const { return valid; }
+    bool IsConVarDataAvailable() const { return hasData; }
+    float Get() const {
+        assert(valid && hasData);
+        return value;
+    }
     StopSpeed *GetConVarData() { return this; }
     CVValue_t *Value(int) { return &value; }
 } bhopStopSpeed;
+namespace utils {
+    float lastSentStopSpeed = 0.0f;
+    void SendConVarValue(int slot, const StopSpeed &ref, const CVValue_t *value) {
+        assert(slot == 4 && ref.valid && ref.hasData);
+        lastSentStopSpeed = *value;
+    }
+}
+namespace interfaces {
+    struct Engine {
+        int slot3Commands = 0;
+        void ClientCommand(int slot, std::string_view command) {
+            assert(slot == 4 && command == "slot3");
+            ++slot3Commands;
+        }
+    } engine;
+    Engine *pEngine = &engine;
+}
 constexpr int MOVETYPE_WALK = 2;
 constexpr unsigned FL_ONGROUND = 1;
 struct Vector { float x = 1.0f, y = 0.0f; };
@@ -55,19 +82,28 @@ struct Pawn {
     float m_flWaterLevel() const { return water; }
     unsigned m_fFlags() const { return flags; }
 };
+struct MovementServices {
+    std::array<float, 4> m_arrForceSubtickMoveWhen {};
+    void SetForcedSubtickMove(std::size_t index, float when) { m_arrForceSubtickMoveWhen[index] = when; }
+};
 struct Player {
     MoveData *currentMoveData = nullptr;
     Pawn pawn;
-    bool alive = true, fake = false;
+    MovementServices services;
+    bool alive = true, fake = false, connected = true;
     int moveType = MOVETYPE_WALK;
     bool IsAlive() const { return alive; }
     bool IsFakeClient() const { return fake; }
+    bool GetClient() const { return connected; }
+    int GetPlayerSlot() const { return 4; }
+    MovementServices *GetMoveServices() { return &services; }
     int GetMoveType() const { return moveType; }
     Pawn *GetPlayerPawn() { return &pawn; }
     template<typename... Args> void PrintConsole(Args...) {}
 };
 struct KZVanillaModeService {
     Player *player = nullptr;
+    void Init();
     void OnPlayerMove() {
         auto &limit = player->currentMoveData->m_flMaxSpeed;
         limit = std::min(limit, 250.0f);
@@ -92,6 +128,7 @@ struct Mode : KZVanillaModeService {
     AirYawSamples airYaw;
     MoveData move;
     Player fixturePlayer;
+    std::array<float, 4> slots {};
     int traceRemaining = 0;
     MovementSegment segment;
     std::int64_t lastAirWindow = -1;
@@ -254,7 +291,32 @@ void CheckGroundScope(int rate, float stopSpeed) {
     assert(mode.move.m_flMaxSpeed == 0.0f);
 }
 
+void CheckModeLifecycle() {
+    Mode mode(100);
+    mode.Init();
+    assert(interfaces::engine.slot3Commands == 1);
+    assert(utils::lastSentStopSpeed == 75.0f);
+    mode.slots[0] = 0.5f;
+    mode.fixturePlayer.services.m_arrForceSubtickMoveWhen[0] = 0.5f;
+    mode.Cleanup();
+    assert(utils::lastSentStopSpeed == 91.0f);
+    assert(mode.fixturePlayer.services.m_arrForceSubtickMoveWhen[0] == 0.0f);
+
+    bhopStopSpeed.hasData = false;
+    mode.Init();
+    assert(interfaces::engine.slot3Commands == 2);
+    mode.Cleanup();
+    bhopStopSpeed.hasData = true;
+    bhopStopSpeed.valid = false;
+    mode.Init();
+    assert(interfaces::engine.slot3Commands == 3);
+    mode.Cleanup();
+    bhopStopSpeed.valid = true;
+    assert(utils::lastSentStopSpeed == 91.0f);
+}
+
 int main() {
+    CheckModeLifecycle();
     CheckGroundScope(100, 75.0f);
     CheckGroundScope(128, 80.0f);
     CheckGroundConVars(100, 5.0f, 4.0f, false);
@@ -272,6 +334,6 @@ int main() {
 with tempfile.TemporaryDirectory(prefix='bhop-air-budget-') as directory:
     cpp = Path(directory) / 'air.cpp'
     binary = cpp.with_suffix('')
-    cpp.write_text(fixture + names + entry + config + hook + ground_hooks + scenarios)
+    cpp.write_text(fixture + vanilla_init + names + entry + config + hook + ground_hooks + scenarios)
     subprocess.run(['c++', '-std=c++17', '-Wall', '-Wextra', '-Werror', '-I', str(root / 'src'), str(cpp), '-o', str(binary)], check=True)
     subprocess.run([str(binary)], check=True)
