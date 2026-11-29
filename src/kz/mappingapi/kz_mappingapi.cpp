@@ -5,6 +5,7 @@
 #include "kz/kz.h"
 #include "kz/mode/kz_mode.h"
 #include "kz/mode/kz_bhop.h"
+#include "bhop_named_zones.h"
 #include "kz/trigger/kz_trigger.h"
 #include "kz/global/kz_global.h"
 #include "movement/movement.h"
@@ -71,6 +72,7 @@ static_global struct
 	CUtlVectorFixed<KZCourseDescriptor, KZ_MAX_COURSE_COUNT> courseDescriptors;
 	i32 mapApiVersion;
 	bool apiVersionLoaded;
+	bool bhopNamedZones;
 	bool fatalFailure;
 
 	CUtlVectorFixed<KzTrigger, 2048> triggers;
@@ -388,13 +390,26 @@ static_function void Mapi_OnTriggerMultipleSpawn(const EntitySpawnInfo_t *info)
 		break;
 		case KZTRIGGER_DISABLED:
 		{
-			// Check for pre-mapping api triggers for backwards compatibility.
+			if (g_mappingApi.bhopNamedZones)
+			{
+				const auto zone = KZ::bhop::ParseNamedZone(ekv->GetString("targetname", ""), KZ_MAX_CHECKPOINT_ZONES);
+				if (zone.type != KZ::bhop::NamedZone::None)
+				{
+					switch (zone.type)
+					{
+						case KZ::bhop::NamedZone::Start: trigger.type = KZTRIGGER_ZONE_START; break;
+						case KZ::bhop::NamedZone::End: trigger.type = KZTRIGGER_ZONE_END; break;
+						default: trigger.type = KZTRIGGER_ZONE_CHECKPOINT; break;
+					}
+					trigger.zone.number = zone.number;
+					snprintf(trigger.zone.courseDescriptor, sizeof(trigger.zone.courseDescriptor), KZ_NO_MAPAPI_COURSE_DESCRIPTOR);
+					break;
+				}
+			}
 			if (g_mappingApi.mapApiVersion == KZ_NO_MAPAPI_VERSION)
 			{
-				const bool bhop = KZ::bhop::Enabled();
-				const bool start = info->m_pEntity->NameMatches("timer_startzone") || (bhop && info->m_pEntity->NameMatches("map_start"));
-				const bool end = info->m_pEntity->NameMatches("timer_endzone") || (bhop && info->m_pEntity->NameMatches("map_end"));
-				if (start || end)
+				const bool start = info->m_pEntity->NameMatches("timer_startzone");
+				if (start || info->m_pEntity->NameMatches("timer_endzone"))
 				{
 					snprintf(trigger.zone.courseDescriptor, sizeof(trigger.zone.courseDescriptor), KZ_NO_MAPAPI_COURSE_DESCRIPTOR);
 					trigger.type = start ? KZTRIGGER_ZONE_START : KZTRIGGER_ZONE_END;
@@ -662,6 +677,28 @@ void KZ::mapapi::OnCreateLoadingSpawnGroupHook(const CUtlVector<const CEntityKey
 			{
 				Mapi_OnInfoTargetSpawn(ekv);
 			}
+		}
+	}
+	// Some BHop ports declare v2 on worldspawn and ship only named trigger_multiple zones.
+	// Explicit course descriptors keep their authored Mapping API semantics.
+	if (g_mappingApi.apiVersionLoaded && KZ::bhop::Enabled())
+	{
+		g_mappingApi.bhopNamedZones = g_mappingApi.mapApiVersion == KZ_NO_MAPAPI_VERSION;
+		if (g_mappingApi.mapApiVersion == KZ_MAPAPI_VERSION && g_mappingApi.courseDescriptors.Count() == 0)
+		{
+			bool start = false, end = false;
+			for (i32 i = 0; i < pKeyValues->Count(); i++)
+			{
+				const auto *kv = (*pKeyValues)[i];
+				if (!kv || !KZ_STREQI(kv->GetString("classname"), "trigger_multiple")
+					|| kv->GetInt(KEY_TRIGGER_TYPE, KZTRIGGER_DISABLED) != KZTRIGGER_DISABLED)
+					continue;
+				const auto zone = KZ::bhop::ParseNamedZone(kv->GetString("targetname", ""), KZ_MAX_CHECKPOINT_ZONES);
+				start |= zone.type == KZ::bhop::NamedZone::Start;
+				end |= zone.type == KZ::bhop::NamedZone::End;
+			}
+			if (start && end)
+				g_mappingApi.bhopNamedZones = Mapi_CreateCourse();
 		}
 	}
 }
@@ -973,6 +1010,11 @@ void KZ::mapapi::OnRoundStart()
 					break;
 				}
 			}
+		}
+		if (g_mappingApi.bhopNamedZones)
+		{
+			KZ_LOG_INFO(LogChannel::MappingAPI, "[bhop] course=%s endpoints=%d start_position=%d checkpoints=%d\n", courseDescriptor->name,
+						KZ::mapapi::HasLiveTimerEndpoints(courseDescriptor), courseDescriptor->hasStartPosition, cpCount);
 		}
 	}
 
