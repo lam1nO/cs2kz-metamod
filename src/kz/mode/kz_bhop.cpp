@@ -174,6 +174,12 @@ namespace
 			this->rngfix.RestoreTelehop(*this->player);
 		}
 
+		void OnAirMove() override
+		{
+			this->player->triggerService->ApplyMissedLandingPush();
+			KZVanillaModeService::OnAirMove();
+		}
+
 		void OnTryPlayerMove(Vector *firstDest, trace_t *firstTrace, bool *surfing) override
 		{
 			if (this->airMoving)

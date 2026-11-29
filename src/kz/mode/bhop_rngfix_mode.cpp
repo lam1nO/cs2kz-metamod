@@ -109,6 +109,17 @@ namespace KZ::bhop
 		return scene && !scene->m_pParent();
 	}
 
+	bool BhopRngFix::GroundContactBelow(CCSPlayerPawn *pawn, const Vector &origin, const bbox_t &hull, Vector &end)
+	{
+		trace_t ground;
+		if (ProbeGround(pawn, origin, hull, ground) != GroundProbe::Walkable || !RngFinite3(ground.m_vEndPos))
+		{
+			return false;
+		}
+		end = ground.m_vEndPos;
+		return true;
+	}
+
 	bool BhopRngFix::Current(KZPlayer &player) const
 	{
 		return this->segment.valid && this->Eligible(player) && this->pawn == player.GetPlayerPawn()->GetRefEHandle()
@@ -356,12 +367,13 @@ namespace KZ::bhop
 		const int tickrate = PlayerTickrate(&player);
 		player.PrintConsole(false, false, format, eligible, downhill, uphill, edge, trigger, telehop, tickrate);
 		META_CONPRINTF(format, eligible, downhill, uphill, edge, trigger, telehop, tickrate);
-		constexpr auto predictions = "[bhop] rngfix predicted=%llu first_dest=%llu first_trace=%llu plain_teleports=%llu\n";
+		constexpr auto predictions = "[bhop] rngfix predicted=%llu first_dest=%llu first_trace=%llu plain_teleports=%llu missed_push=%llu\n";
 		const auto predicted = static_cast<unsigned long long>(this->predictedContacts);
 		const auto firstDest = static_cast<unsigned long long>(this->suppliedDestinations);
 		const auto firstTrace = static_cast<unsigned long long>(this->suppliedTraces);
 		const auto plain = static_cast<unsigned long long>(this->plainTeleports);
-		player.PrintConsole(false, false, predictions, predicted, firstDest, firstTrace, plain);
-		META_CONPRINTF(predictions, predicted, firstDest, firstTrace, plain);
+		const auto missedPush = static_cast<unsigned long long>(player.triggerService->GetMissedLandingPushes());
+		player.PrintConsole(false, false, predictions, predicted, firstDest, firstTrace, plain, missedPush);
+		META_CONPRINTF(predictions, predicted, firstDest, firstTrace, plain, missedPush);
 	}
 }

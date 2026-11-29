@@ -21,6 +21,8 @@ void KZTriggerService::Reset()
 	this->pushContactPawn = {};
 	this->rngEndedContacts.RemoveAll();
 	this->rngEndedPawn = {};
+	this->rngDiscontinuity = 0;
+	this->missedLandingPushes = 0;
 	this->modifiers = {};
 	this->lastModifiers = {};
 	this->antiBhopActive = {};
@@ -154,8 +156,16 @@ void KZTriggerService::OnStopTouchGround()
 	}
 }
 
-void KZTriggerService::OnTeleport(bool positionChanged)
+void KZTriggerService::OnTeleport(bool positionChanged, bool velocityChanged)
 {
+	if (positionChanged || velocityChanged)
+	{
+		++this->rngDiscontinuity;
+		if (this->pushContactPawn.IsValid())
+		{
+			this->pushContacts.CancelMissedPushes();
+		}
+	}
 	if (positionChanged && this->rngEndedPawn.IsValid())
 	{
 		this->rngEndedContacts.RemoveAll();
@@ -196,6 +206,100 @@ bool KZTriggerService::ClipsRngTrigger(CBaseTrigger *trigger, const Vector &star
 	trace_t trace;
 	INavPhysicsInterface::TraceShape(Ray_t(bounds.mins, bounds.maxs), start, end, &filter, &trace);
 	return trace.m_pEnt == trigger && (trace.m_bStartInSolid || trace.m_flFraction < 1.0f);
+}
+
+bool KZTriggerService::HasRngGroundGap(CBaseTrigger *trigger, CCSPlayerPawn *pawn, const Vector &origin, const bbox_t &bounds) const
+{
+	Vector ground;
+	return pawn && (pawn->m_fFlags() & FL_ONGROUND) && !trigger->m_bDisabled() && trigger->PassesTriggerFilters(pawn)
+		&& KZ::bhop::BhopRngFix::GroundContactBelow(pawn, origin, bounds, ground)
+		&& ground != origin && ClipsRngTrigger(trigger, origin, ground, bounds);
+}
+
+bool KZTriggerService::ForwardRngTrigger(CBaseEntity *toucher, CBaseEntity *touched, NativeContact phase)
+{
+	if (!toucher || !touched)
+	{
+		return true;
+	}
+	const bool pawnSide = KZ_STREQI(toucher->GetClassname(), "player");
+	auto *entity = pawnSide ? touched : toucher;
+	auto *other = pawnSide ? toucher : touched;
+	if (!(KZ_STREQI(entity->GetClassname(), "trigger_multiple") || KZ_STREQI(entity->GetClassname(), "trigger_teleport"))
+		|| !KZ_STREQI(other->GetClassname(), "player"))
+	{
+		return true;
+	}
+	auto *pawn = static_cast<CCSPlayerPawn *>(other);
+	auto *player = g_pKZPlayerManager->ToPlayer(pawn);
+	if (!player || player->GetPlayerPawn() != pawn || !KZ::bhop::PlayerTickrate(player) || !KZ::bhop::BhopRngFix::Eligible(*player)
+		|| player->GetCollisionGroup() != KZ_COLLISION_GROUP_STANDARD)
+	{
+		return true;
+	}
+	auto *trigger = static_cast<CBaseTrigger *>(entity);
+	auto *service = player->triggerService;
+	auto *tracker = service->GetTriggerTracker(trigger);
+	const auto handle = trigger->GetRefEHandle();
+	if (KZ::mapapi::GetKzTrigger(trigger))
+	{
+		return true; // Mapping API and timer dispatch keep their original ownership.
+	}
+	if (phase != NativeContact::Start && !tracker)
+	{
+		return !service->WasRngContactEnded(handle, pawn->GetRefEHandle());
+	}
+	if (!pawnSide)
+	{
+		switch (phase)
+		{
+			case NativeContact::Start:
+				service->StartTouch(trigger, false, true);
+				if (GameEntitySystem()->GetEntityInstance(handle) == trigger && (tracker = service->GetTriggerTracker(trigger)))
+				{
+					tracker->rngOwned = true;
+				}
+				break;
+			case NativeContact::Touch:
+				if (!tracker || !tracker->startedTouch)
+				{
+					break;
+				}
+				if (tracker->rngOwned || tracker->rngSwept)
+				{
+					Vector origin;
+					bbox_t bounds;
+					player->GetOrigin(&origin);
+					player->GetBBoxBounds(&bounds);
+					if (!ClipsRngTrigger(trigger, origin, origin, bounds))
+					{
+						return false;
+					}
+					tracker->rngReachedOverlap = true;
+				}
+				service->Touch(trigger);
+				break;
+			case NativeContact::End:
+				if (!tracker || !tracker->startedTouch)
+				{
+					break;
+				}
+				if (tracker->rngOwned || tracker->rngSwept)
+				{
+					Vector origin;
+					bbox_t bounds;
+					player->GetOrigin(&origin);
+					player->GetBBoxBounds(&bounds);
+					if (service->HasRngGroundGap(trigger, pawn, origin, bounds))
+					{
+						return false;
+					}
+				}
+				service->EndTouch(trigger);
+				break;
+		}
+	}
+	return false;
 }
 
 bool KZTriggerService::WasRngContactEnded(CEntityHandle trigger, CEntityHandle pawn) const
@@ -256,18 +360,18 @@ KZTriggerService::SweptTouches KZTriggerService::TouchTriggersAlongPath(const Ve
 		const auto owner = pawn->GetRefEHandle();
 		const Vector pawnVelocity = pawn->m_vecAbsVelocity();
 		const Vector baseVelocity = pawn->m_vecBaseVelocity();
-		const auto teleport = this->player->GetLastTeleportTime();
+		const auto discontinuity = this->rngDiscontinuity;
 		Vector origin, velocity;
 		this->player->GetOrigin(&origin);
 		this->player->GetVelocity(&velocity);
-		this->StartTouch(trigger);
+		this->StartTouch(trigger, true);
 		pawn = this->player->GetPlayerPawn();
 		Vector newOrigin, newVelocity;
 		this->player->GetOrigin(&newOrigin);
 		this->player->GetVelocity(&newVelocity);
 		result.interrupted = !pawn || pawn->GetRefEHandle() != owner || !this->player->IsAlive() || newOrigin != origin
 			|| newVelocity != velocity || pawn->m_vecAbsVelocity() != pawnVelocity || pawn->m_vecBaseVelocity() != baseVelocity
-			|| this->player->GetLastTeleportTime() != teleport;
+			|| this->rngDiscontinuity != discontinuity;
 		if (GameEntitySystem()->GetEntityInstance(handle) == trigger)
 		{
 			if (auto *tracker = this->GetTriggerTracker(trigger))
@@ -330,7 +434,16 @@ void KZTriggerService::UpdateTriggerTouchList()
 		}
 		// The airborne sweep can already touch a thin trigger that the
 		// next CategorizePosition will also reach through the landing gap.
-		if (this->triggerTrackers[i].ShouldEndMissingSweep(filter.hitTriggerHandles.HasElement(handle)))
+		auto &tracker = this->triggerTrackers[i];
+		bool overlaps = filter.hitTriggerHandles.HasElement(handle);
+		if (tracker.rngSwept || tracker.rngOwned)
+		{
+			overlaps = overlaps && !trigger->m_bDisabled() && ClipsRngTrigger(trigger, origin, origin, bounds);
+			tracker.rngReachedOverlap |= overlaps;
+		}
+		const bool supportedGap = !overlaps && (tracker.rngOwned || tracker.rngSwept)
+			&& this->HasRngGroundGap(trigger, this->player->GetPlayerPawn(), origin, bounds);
+		if (tracker.ShouldEndMissingSweep(overlaps, supportedGap))
 		{
 			this->EndTouch(trigger);
 		}
@@ -350,7 +463,13 @@ void KZTriggerService::UpdateTriggerTouchList()
 		auto tracker = this->GetTriggerTracker(trigger);
 		if (!tracker)
 		{
-			this->StartTouch(trigger);
+			const bool rngOwned = KZ::bhop::PlayerTickrate(this->player) && KZ::bhop::BhopRngFix::Eligible(*this->player)
+				&& !KZ::mapapi::GetKzTrigger(trigger)
+				&& (KZ_STREQI(trigger->GetClassname(), "trigger_multiple") || KZ_STREQI(trigger->GetClassname(), "trigger_teleport"));
+			if (!rngOwned || (!trigger->m_bDisabled() && ClipsRngTrigger(trigger, origin, origin, bounds)))
+			{
+				this->StartTouch(trigger, false, rngOwned);
+			}
 		}
 		else if (KZTriggerService::HighFrequencyTouchAllowed(*tracker))
 		{
@@ -435,7 +554,11 @@ void KZTriggerService::TouchAll()
 			i--;
 			continue;
 		}
-		this->Touch(trigger);
+		const auto &tracker = this->triggerTrackers[i];
+		if (!tracker.rngSwept || tracker.rngReachedOverlap)
+		{
+			this->Touch(trigger);
+		}
 	}
 }
 
@@ -504,7 +627,7 @@ namespace
 	};
 }
 
-void KZTriggerService::StartTouch(CBaseTrigger *trigger)
+void KZTriggerService::StartTouch(CBaseTrigger *trigger, bool rngSwept, bool rngOwned)
 {
 	// Can't touch nothing.
 	if (!trigger)
@@ -536,6 +659,8 @@ void KZTriggerService::StartTouch(CBaseTrigger *trigger)
 												   ? KZTriggerService::IsPossibleLegacyBhopTrigger((CTriggerMultiple *)trigger)
 												   : false;
 		tracker->kzTrigger = KZ::mapapi::GetKzTrigger(trigger);
+		tracker->rngSwept = rngSwept && !tracker->kzTrigger;
+		tracker->rngOwned = rngOwned;
 	}
 
 	// Handle changes in origin and velocity due to this event.
@@ -552,7 +677,7 @@ void KZTriggerService::StartTouch(CBaseTrigger *trigger)
 
 	if (KZTriggerService::ShouldTouchOnStartTouch(*tracker))
 	{
-		this->Touch(trigger, true);
+		this->Touch(trigger, !tracker->rngSwept && !tracker->rngOwned);
 	}
 }
 
@@ -623,7 +748,7 @@ void KZTriggerService::EndTouch(CBaseTrigger *trigger)
 			// An ordinary overlap can end before CategorizePosition revisits the same thin trigger.
 			this->RememberRngContactEnd(tracker->triggerHandle, pawn->GetRefEHandle());
 		}
-		if (KZTriggerService::ShouldTouchBeforeEndTouch(*tracker))
+		if (KZTriggerService::ShouldTouchBeforeEndTouch(*tracker) && (!tracker->rngSwept || tracker->rngReachedOverlap))
 		{
 			this->Touch(trigger);
 		}

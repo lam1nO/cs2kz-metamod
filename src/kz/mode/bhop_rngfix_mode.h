@@ -21,6 +21,7 @@ namespace KZ::bhop
 		void Print(KZPlayer &player) const;
 		bool Current(KZPlayer &player) const;
 		static bool Eligible(KZPlayer &player);
+		static bool GroundContactBelow(CCSPlayerPawn *pawn, const Vector &origin, const bbox_t &hull, Vector &end);
 
 	private:
 

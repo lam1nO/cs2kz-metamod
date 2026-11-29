@@ -6,6 +6,7 @@
 #include "kz/mode/bhop_rngfix_mode.h"
 #include "kz/mode/kz_bhop.h"
 #include "sdk/navphysicsinterface.h"
+#include "sdk/ccollisionproperty.h"
 #include "utils/hooks.h"
 #include "utils/utils.h"
 
@@ -32,7 +33,7 @@ void KZTriggerService::BindPushContacts(CCSPlayerPawn *pawn)
 	}
 }
 
-bool KZTriggerService::ForwardNativePush(CBaseEntity *trigger, CBaseEntity *pawn, NativePush phase)
+bool KZTriggerService::ForwardNativePush(CBaseEntity *trigger, CBaseEntity *pawn, NativeContact phase)
 {
 	if (!IsNativePush(trigger) || !KZ::bhop::Enabled() || !pawn || !KZ_STREQI(pawn->GetClassname(), "player"))
 	{
@@ -46,11 +47,22 @@ bool KZTriggerService::ForwardNativePush(CBaseEntity *trigger, CBaseEntity *pawn
 	auto *service = player->triggerService;
 	service->BindPushContacts(static_cast<CCSPlayerPawn *>(pawn));
 	const auto handle = trigger->GetRefEHandle().ToInt();
+	bool overlaps = false;
+	if (const auto *contact = service->pushContacts.Find(handle);
+		phase != NativeContact::End && contact && contact->gapTick && (!contact->native || contact->missedPushPending))
+	{
+		Vector origin;
+		bbox_t bounds;
+		player->GetOrigin(&origin);
+		player->GetBBoxBounds(&bounds);
+		overlaps = ClipsRngTrigger(static_cast<CBaseTrigger *>(trigger), origin, origin, bounds);
+	}
 	switch (phase)
 	{
-		case NativePush::Start: return service->pushContacts.NativeStart(handle);
-		case NativePush::Touch: return service->pushContacts.NativeTouch(handle, g_pKZUtils->GetServerGlobals()->tickcount);
-		case NativePush::End:
+		case NativeContact::Start: return service->pushContacts.NativeStart(handle, overlaps);
+		case NativeContact::Touch:
+			return service->pushContacts.NativeTouch(handle, g_pKZUtils->GetServerGlobals()->tickcount, overlaps);
+		case NativeContact::End:
 			service->RememberRngContactEnd(trigger->GetRefEHandle(), pawn->GetRefEHandle());
 			return service->pushContacts.NativeEnd(handle);
 	}
@@ -66,6 +78,11 @@ int KZTriggerService::TouchLandingPushes(const Vector &origin, const Vector &gro
 	}
 	this->BindPushContacts(pawn);
 	const auto owner = pawn->GetRefEHandle();
+	auto *move = this->player->currentMoveData;
+	if (!move)
+	{
+		return 0;
+	}
 	const auto tick = g_pKZUtils->GetServerGlobals()->tickcount;
 	CTraceFilterHitAllTriggers filter;
 	trace_t trace;
@@ -80,7 +97,7 @@ int KZTriggerService::TouchLandingPushes(const Vector &origin, const Vector &gro
 			continue;
 		}
 		auto *trigger = static_cast<CBaseTrigger *>(entity);
-		if (this->WasRngContactEnded(handle, owner) || this->pushContacts.Find(handle.ToInt())
+		if (trigger->m_bDisabled() || this->WasRngContactEnded(handle, owner) || this->pushContacts.Find(handle.ToInt())
 			|| !ClipsRngTrigger(trigger, origin, ground, bounds)
 			|| ClipsRngTrigger(trigger, origin, origin, bounds) || !trigger->PassesTriggerFilters(pawn)
 			|| !this->pushContacts.BeginGap(handle.ToInt(), tick))
@@ -92,14 +109,16 @@ int KZTriggerService::TouchLandingPushes(const Vector &origin, const Vector &gro
 		hooks::AddEntityHooks(trigger);
 		Vector before;
 		this->player->GetVelocity(&before);
+		this->pushContacts.Find(handle.ToInt())->landingVelocity = {before.x, before.y};
 		const Vector beforePawn = pawn->m_vecAbsVelocity();
 		const Vector beforeCarry = pawn->m_vecBaseVelocity();
-		const auto teleport = this->player->GetLastTeleportTime();
+		const Vector beforeDelta = move->m_vecFrameVelocityDelta;
+		const auto discontinuity = this->rngDiscontinuity;
 		hooks::CallOriginalStartTouch(trigger, pawn);
 		++repaired;
 
 		pawn = this->player->GetPlayerPawn();
-		if (!pawn || pawn->GetRefEHandle() != owner || !EnabledForPush(*this->player))
+		if (!pawn || pawn->GetRefEHandle() != owner || this->player->currentMoveData != move || !EnabledForPush(*this->player))
 		{
 			break;
 		}
@@ -107,7 +126,7 @@ int KZTriggerService::TouchLandingPushes(const Vector &origin, const Vector &gro
 		this->player->GetOrigin(&nextOrigin);
 		this->player->GetVelocity(&nextVelocity);
 		if (origin != nextOrigin || before != nextVelocity || beforePawn != pawn->m_vecAbsVelocity()
-			|| this->player->GetLastTeleportTime() != teleport)
+			|| this->rngDiscontinuity != discontinuity)
 		{
 			break; // Respect map I/O before applying any push to the old path.
 		}
@@ -116,21 +135,38 @@ int KZTriggerService::TouchLandingPushes(const Vector &origin, const Vector &gro
 			this->pushContacts.Erase(handle.ToInt());
 			continue;
 		}
-		if (beforeCarry == pawn->m_vecBaseVelocity())
+		auto *active = this->pushContacts.Find(handle.ToInt());
+		if (!active)
+		{
+			continue;
+		}
+		if (trigger->m_bDisabled() || !trigger->PassesTriggerFilters(pawn))
+		{
+			active->missedPushPending = false;
+			continue;
+		}
+		if (beforeCarry == pawn->m_vecBaseVelocity() && beforeDelta == move->m_vecFrameVelocityDelta)
 		{
 			this->player->jumpstatsService->InvalidateJumpstats("Base velocity detected");
 			hooks::CallOriginalTouch(trigger, pawn);
 		}
 
 		pawn = this->player->GetPlayerPawn();
-		if (!pawn || pawn->GetRefEHandle() != owner || !EnabledForPush(*this->player))
+		if (!pawn || pawn->GetRefEHandle() != owner || this->player->currentMoveData != move || !EnabledForPush(*this->player))
 		{
 			break;
 		}
 		this->player->GetOrigin(&nextOrigin);
 		this->player->GetVelocity(&nextVelocity);
+		if (auto *contact = this->pushContacts.Find(handle.ToInt()); contact
+			&& (nextVelocity != before || pawn->m_vecAbsVelocity() != beforePawn || pawn->m_vecBaseVelocity() != beforeCarry
+				|| move->m_vecFrameVelocityDelta != beforeDelta))
+		{
+			contact->missedPushPending = false;
+			contact->pulseTick = tick;
+		}
 		if (nextOrigin != origin || nextVelocity != before || pawn->m_vecAbsVelocity() != beforePawn
-			|| this->player->GetLastTeleportTime() != teleport)
+			|| this->rngDiscontinuity != discontinuity)
 		{
 			break;
 		}
@@ -140,6 +176,79 @@ int KZTriggerService::TouchLandingPushes(const Vector &origin, const Vector &gro
 		}
 	}
 	return repaired;
+}
+
+void KZTriggerService::ApplyMissedLandingPush()
+{
+	auto *pawn = this->player->GetPlayerPawn();
+	auto *move = this->player->currentMoveData;
+	if (!this->pushContactPawn.IsValid() || !pawn || this->pushContactPawn != pawn->GetRefEHandle() || !move
+		|| (pawn->m_fFlags() & FL_ONGROUND) || !EnabledForPush(*this->player))
+	{
+		return;
+	}
+
+	constexpr unsigned pushOnce = 0x80;
+	const auto tick = static_cast<uint64_t>(g_pKZUtils->GetServerGlobals()->tickcount);
+	auto *collision = pawn->m_pCollision();
+	if (!collision || !IsSolid(collision->m_nSolidType(), collision->m_usSolidFlags()))
+	{
+		return;
+	}
+
+	const Vector origin = move->m_vecAbsOrigin;
+	bbox_t bounds;
+	this->player->GetBBoxBounds(&bounds);
+	for (auto &contact : this->pushContacts.entries)
+	{
+		if (!contact.missedPushPending)
+		{
+			continue;
+		}
+		auto *entity = static_cast<CBaseEntity *>(GameEntitySystem()->GetEntityInstance(CEntityHandle(contact.handle)));
+		if (tick < contact.gapTick || tick - contact.gapTick > 1 || !IsNativePush(entity))
+		{
+			contact.missedPushPending = false;
+			continue;
+		}
+		auto *trigger = static_cast<CTriggerPush *>(entity);
+		auto *body = trigger->m_CBodyComponent();
+		auto *scene = body ? body->m_pSceneNode() : nullptr;
+		if (!scene || trigger->m_bDisabled() || (trigger->m_spawnflags() & pushOnce) || trigger->m_bTriggerOnStartTouch()
+			|| !trigger->PassesTriggerFilters(pawn))
+		{
+			contact.missedPushPending = false;
+			continue;
+		}
+		const Vector dirInEntity = trigger->m_vecPushDirEntitySpace();
+		Vector push;
+		VectorRotate(dirInEntity * trigger->m_flSpeed(), scene->m_angAbsRotation(), push);
+		if (!push.IsValid() || push.IsZero())
+		{
+			contact.missedPushPending = false;
+			continue;
+		}
+		const float speed = push.Length();
+		const float speedXY = push.Length2D();
+		const float movedX = move->m_vecVelocity.x - contact.landingVelocity[0];
+		const float movedY = move->m_vecVelocity.y - contact.landingVelocity[1];
+		const bool engineCarry = pawn->m_vecBaseVelocity() != vec3_origin
+			|| KZ::bhop::HasNativePushProjection(speed, DotProduct(move->m_vecFrameVelocityDelta, push) / speed)
+			|| (speedXY > 0.0f && KZ::bhop::HasNativePushProjection(speedXY, (movedX * push.x + movedY * push.y) / speedXY));
+		if (!contact.ConsumeMissedPush(ClipsRngTrigger(trigger, origin, origin, bounds), engineCarry))
+		{
+			continue;
+		}
+		// The hull has already taken off above the brush. Apply the map's
+		// direction and speed to the move the server is about to process.
+		const Vector velocity = move->m_vecVelocity + push;
+		if (velocity.IsValid())
+		{
+			move->m_vecVelocity = velocity;
+			contact.pulseTick = tick;
+			++this->missedLandingPushes;
+		}
+	}
 }
 
 void KZTriggerService::FinishGapPushContacts(bool all)

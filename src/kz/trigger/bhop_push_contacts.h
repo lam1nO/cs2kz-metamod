@@ -7,11 +7,35 @@
 
 namespace KZ::bhop
 {
+	inline bool HasNativePushProjection(float speed, float projected)
+	{
+		// Air input can supply up to 30 units in a target window. A partial
+		// movement change along the push axis does not establish native carry.
+		return projected > 30.0f && projected >= speed * 0.75f;
+	}
+
 	struct PushContact
 	{
 		uint32_t handle = 0;
 		uint64_t gapTick = 0;
 		bool native = false;
+		bool missedPushPending = false;
+		std::array<float, 2> landingVelocity {};
+		uint64_t pulseTick = 0;
+
+		bool ConsumeMissedPush(bool waitingForOverlap, bool authoritativeEffect)
+		{
+			if (authoritativeEffect)
+			{
+				this->missedPushPending = false;
+			}
+			if (!this->missedPushPending || waitingForOverlap)
+			{
+				return false;
+			}
+			this->missedPushPending = false;
+			return true;
+		}
 
 		bool NeedsEnd(uint64_t tick, bool overlaps) const
 		{
@@ -43,10 +67,11 @@ namespace KZ::bhop
 			if (!contact)
 				return false;
 			contact->gapTick = tick;
+			contact->missedPushPending = true;
 			return true;
 		}
 
-		bool NativeStart(uint32_t handle)
+		bool NativeStart(uint32_t handle, bool overlaps = true)
 		{
 			auto *contact = this->Find(handle);
 			if (!contact)
@@ -54,22 +79,30 @@ namespace KZ::bhop
 			if (!contact)
 				return true;
 			const bool needsStart = !contact->gapTick;
-			contact->native = true;
+			contact->native |= !contact->gapTick || overlaps;
+			if (overlaps)
+			{
+				contact->missedPushPending = false;
+			}
 			return needsStart;
 		}
 
-		bool NativeTouch(uint32_t handle, uint64_t tick)
+		bool NativeTouch(uint32_t handle, uint64_t tick, bool overlaps = false)
 		{
 			auto *contact = this->Find(handle);
 			if (!contact)
 				contact = this->Add(handle);
 			if (!contact)
 				return true;
-			// Same-tick Touch can occur while the synthetic Start is still
-			// running. It is neither a new impulse nor a native promotion.
-			if (contact->gapTick && tick == contact->gapTick)
+			if ((contact->pulseTick && contact->pulseTick == tick) || (contact->gapTick && !contact->native && !overlaps))
+			{
 				return false;
+			}
 			contact->native = true;
+			if (overlaps)
+			{
+				contact->missedPushPending = false;
+			}
 			return true;
 		}
 
@@ -86,6 +119,14 @@ namespace KZ::bhop
 		}
 
 		void Clear() { this->entries = {}; }
+
+		void CancelMissedPushes()
+		{
+			for (auto &contact : this->entries)
+			{
+				contact.missedPushPending = false;
+			}
+		}
 
 	private:
 		PushContact *Add(uint32_t handle)

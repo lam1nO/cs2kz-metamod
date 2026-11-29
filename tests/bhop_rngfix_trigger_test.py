@@ -96,17 +96,19 @@ struct KZTriggerService {
     ContactHandles rngEndedContacts {};
     CEntityHandle rngEndedPawn = 0;
     int rngEndedTick = 0;
+    unsigned rngDiscontinuity = 0;
     static bool IsValidTrigger(CBaseTrigger *) { return true; }
     static bool ClipsRngTrigger(CBaseTrigger *trigger, const Vector &, const Vector &, const bbox_t &) { return trigger->clips; }
     Tracker *GetTriggerTracker(CBaseTrigger *trigger) {
         return started[trigger->id] ? &trackers[trigger->id] : nullptr;
     }
-    void StartTouch(CBaseTrigger *trigger) {
+    void StartTouch(CBaseTrigger *trigger, bool = false) {
         assert(!started[trigger->id]);
         started[trigger->id] = true;
         if (trigger->movesPawn) {
             player->origin.z = 8.0f;
             player->teleport += 1.0;
+            ++rngDiscontinuity;
         }
     }
 };
@@ -123,6 +125,13 @@ int main() {
     assert(!triggers.trackers[0].ShouldEndMissingSweep(false)); // VNL's immediate overlap check
     assert(triggers.TouchTriggersAlongPath({}, {}, {}, true, false).started == 0); // native landing sweep
     assert(triggers.trackers[0].ShouldEndMissingSweep(false)); // later normal cleanup
+
+    KZTriggerService landingGap {&player};
+    assert(landingGap.TouchTriggersAlongPath({}, {}, {}, true, false).started == 1);
+    assert(!landingGap.trackers[0].ShouldEndMissingSweep(false, true)); // ground snap still pending
+    assert(!landingGap.trackers[0].ShouldEndMissingSweep(false, true)); // another point update in same contact
+    assert(!landingGap.trackers[0].ShouldEndMissingSweep(true, false)); // native contact adopts
+    assert(landingGap.trackers[0].ShouldEndMissingSweep(false, false)); // verified exit reopens real entry
 
     KZTriggerService teleports {&player};
     entities.triggers[1].blocked = false;

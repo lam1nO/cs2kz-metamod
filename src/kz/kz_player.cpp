@@ -1007,7 +1007,7 @@ void KZPlayer::OnTeleport(const Vector *origin, const QAngle *angles, const Vect
 		// Луч !lead: непрерывность движения порвана, ближайшую вершину искать заново.
 		this->leadService->OnTeleport();
 	}
-	this->triggerService->OnTeleport(origin != nullptr);
+	this->triggerService->OnTeleport(origin != nullptr, velocity != nullptr);
 }
 
 void KZPlayer::DisableTurnbinds()

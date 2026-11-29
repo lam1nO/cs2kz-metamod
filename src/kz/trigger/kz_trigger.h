@@ -46,6 +46,9 @@ public:
 		// Player to trigger.
 		bool touchedThisTick {};
 		bool deferSweptEnd {};
+		bool rngSwept {};
+		bool rngOwned {};
+		bool rngReachedOverlap {};
 		// Whether OnMappingApiTriggerStartTouchPost was fired for this tracker.
 		// This is false when the player entered the trigger without the correct filter active.
 		bool mappingApiStartedTouch {};
@@ -64,10 +67,10 @@ public:
 			return !touchedThisTick || HighFrequencyTouchAllowed(*this);
 		}
 
-		bool ShouldEndMissingSweep(bool overlaps)
+		bool ShouldEndMissingSweep(bool overlaps, bool supportedGap = false)
 		{
 			const bool deferEnd = std::exchange(this->deferSweptEnd, false);
-			return !overlaps && !deferEnd;
+			return !overlaps && !deferEnd && !supportedGap;
 		}
 
 		bool CanEndTouch()
@@ -103,8 +106,11 @@ private:
 	CUtlVector<CEntityHandle> rngEndedContacts;
 	CEntityHandle rngEndedPawn {};
 	int rngEndedTick {};
+	uint64_t rngDiscontinuity {};
+	u64 missedLandingPushes {};
 	bool WasRngContactEnded(CEntityHandle trigger, CEntityHandle pawn) const;
 	void RememberRngContactEnd(CEntityHandle trigger, CEntityHandle pawn);
+	bool HasRngGroundGap(CBaseTrigger *trigger, CCSPlayerPawn *pawn, const Vector &origin, const bbox_t &bounds) const;
 	static bool ClipsRngTrigger(CBaseTrigger *trigger, const Vector &start, const Vector &end, const bbox_t &bounds);
 
 	// OnTriggerStartTouchPre is an exception as the touch tracker might not exist yet.
@@ -185,7 +191,7 @@ public:
 	void OnProcessMovementPost();
 
 	void OnStopTouchGround();
-	void OnTeleport(bool positionChanged);
+	void OnTeleport(bool positionChanged, bool velocityChanged);
 
 	// Touchlist related functions (public)
 
@@ -197,11 +203,14 @@ public:
 	bool IsExecutingTeleportTouch() const { return this->executingTeleportTouch; }
 
 	// Only the BHop landing gap can introduce a synthetic native push contact.
-	enum class NativePush { Start, Touch, End };
+	enum class NativeContact { Start, Touch, End };
 	static bool IsNativePush(CBaseEntity *entity);
-	static bool ForwardNativePush(CBaseEntity *trigger, CBaseEntity *pawn, NativePush phase);
+	static bool ForwardNativePush(CBaseEntity *trigger, CBaseEntity *pawn, NativeContact phase);
+	static bool ForwardRngTrigger(CBaseEntity *toucher, CBaseEntity *touched, NativeContact phase);
 	int TouchLandingPushes(const Vector &origin, const Vector &ground, const bbox_t &bounds);
 	void FinishGapPushContacts(bool all = false);
+	void ApplyMissedLandingPush();
+	u64 GetMissedLandingPushes() const { return this->missedLandingPushes; }
 
 	// Update the list of triggers that the player is touching, and call StartTouch/EndTouch appropriately.
 	void UpdateTriggerTouchList();
@@ -234,7 +243,7 @@ public:
 
 	TriggerTouchTracker *GetTriggerTracker(CBaseTrigger *trigger);
 
-	void StartTouch(CBaseTrigger *trigger);
+	void StartTouch(CBaseTrigger *trigger, bool rngSwept = false, bool rngOwned = false);
 	void Touch(CBaseTrigger *trigger, bool silent = false);
 	void EndTouch(CBaseTrigger *trigger);
 

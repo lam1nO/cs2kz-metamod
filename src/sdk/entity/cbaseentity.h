@@ -111,6 +111,7 @@ public:
 	SCHEMA_FIELD(CHandle<CBaseEntity>, m_hGroundEntity)
 	SCHEMA_FIELD(CHandle<CBaseEntity>, m_hOwnerEntity)
 	SCHEMA_FIELD(uint32_t, m_fFlags)
+	SCHEMA_FIELD(uint32_t, m_spawnflags)
 	SCHEMA_FIELD(float, m_flGravityScale)
 	SCHEMA_FIELD(float, m_flActualGravityScale)
 	SCHEMA_FIELD(float, m_flWaterLevel)

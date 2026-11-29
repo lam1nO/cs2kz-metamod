@@ -107,7 +107,8 @@ CUtlVector<TraceHistory> traceHistory;
 static KHook::Return<void> StartTouchPre(CBaseEntity *pThis, CBaseEntity *pOther)
 {
 	VPROF_BUDGET(__func__, "CS2KZ");
-	if (!KZTriggerService::ForwardNativePush(pThis, pOther, KZTriggerService::NativePush::Start))
+	if (!KZTriggerService::ForwardNativePush(pThis, pOther, KZTriggerService::NativeContact::Start)
+		|| (g_KZPlugin.simulatingPhysics && !KZTriggerService::ForwardRngTrigger(pThis, pOther, KZTriggerService::NativeContact::Start)))
 	{
 		return {KHook::Action::Supersede};
 	}
@@ -133,7 +134,8 @@ static KHook::Virtual<CBaseEntity, void, CBaseEntity *> startTouchHook(StartTouc
 static KHook::Return<void> TouchPre(CBaseEntity *pThis, CBaseEntity *pOther)
 {
 	VPROF_BUDGET(__func__, "CS2KZ");
-	if (!KZTriggerService::ForwardNativePush(pThis, pOther, KZTriggerService::NativePush::Touch))
+	if (!KZTriggerService::ForwardNativePush(pThis, pOther, KZTriggerService::NativeContact::Touch)
+		|| (g_KZPlugin.simulatingPhysics && !KZTriggerService::ForwardRngTrigger(pThis, pOther, KZTriggerService::NativeContact::Touch)))
 	{
 		return {KHook::Action::Supersede};
 	}
@@ -173,7 +175,8 @@ static KHook::Virtual<CBaseEntity, void, CBaseEntity *> touchHook(TouchPre, Touc
 static KHook::Return<void> EndTouchPre(CBaseEntity *pThis, CBaseEntity *pOther)
 {
 	VPROF_BUDGET(__func__, "CS2KZ");
-	if (!KZTriggerService::ForwardNativePush(pThis, pOther, KZTriggerService::NativePush::End))
+	if (!KZTriggerService::ForwardNativePush(pThis, pOther, KZTriggerService::NativeContact::End)
+		|| (g_KZPlugin.simulatingPhysics && !KZTriggerService::ForwardRngTrigger(pThis, pOther, KZTriggerService::NativeContact::End)))
 	{
 		return {KHook::Action::Supersede};
 	}
