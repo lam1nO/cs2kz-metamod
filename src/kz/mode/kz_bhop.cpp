@@ -223,7 +223,7 @@ namespace
 					if (step.yaw_delta() != 0.0f || step.pitch_delta() != 0.0f)
 					{
 						this->player->PrintConsole(false, false, "[bhop] angle_step cmd=%d fraction=%.5f button=%llu yaw=%.4f pitch=%.4f\n",
-							command->cmdNum, static_cast<unsigned long long>(step.button()), step.when(), step.yaw_delta(), step.pitch_delta());
+							command->cmdNum, step.when(), static_cast<unsigned long long>(step.button()), step.yaw_delta(), step.pitch_delta());
 					}
 				}
 				if (historyAngles > 0)
