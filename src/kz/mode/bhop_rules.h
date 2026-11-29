@@ -119,9 +119,10 @@ namespace KZ::bhop
 				return 0.0f;
 			}
 
-			// The current command is the endpoint of this world tick. A target
-			// window can extend beyond it. Use only the observed part of the arc.
-			const auto units = (window + 1) * grid.step - tick * UnitsPerWorldTick;
+			// CSS samples the 100 Hz opening boundaries, which drift through
+			// successive world ticks. GO samples the two half-tick endpoints.
+			const auto sampleWindow = grid.step * 2 == UnitsPerWorldTick ? window + 1 : window;
+			const auto units = sampleWindow * grid.step - tick * UnitsPerWorldTick;
 			const auto fraction = std::clamp(units, std::int64_t {0}, UnitsPerWorldTick) / static_cast<float>(UnitsPerWorldTick);
 			return (fraction - 1.0f) * this->delta;
 		}

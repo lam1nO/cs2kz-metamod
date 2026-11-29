@@ -105,8 +105,60 @@ void CheckSmoothTurn(int rate, float expectedWishY) {
     assert(wishDir.y == 0.0f && acceleration == 0.0f);
 }
 
+void CheckCssGainAcrossWorldTicks() {
+    Mode css(100);
+    constexpr int firstTick = 16;
+    constexpr float initialYaw = 177.0f;
+    constexpr float degreesPerWorldTick = 3.0f;
+    Vector actual {29.0f, 650.0f}, expected = actual;
+
+    const auto direction = [](float yaw) {
+        return Vector {std::cos(DEG2RAD(yaw)), std::sin(DEG2RAD(yaw))};
+    };
+    const auto sourceAirStep = [](Vector &velocity, Vector wish, float budget) {
+        const float projection = velocity.x * wish.x + velocity.y * wish.y;
+        const float impulse = std::clamp(30.0f - projection, 0.0f, budget);
+        velocity.x += wish.x * impulse;
+        velocity.y += wish.y * impulse;
+    };
+
+    // Reference usercmds sample a constant angular velocity every 10 ms.
+    for (int step = 0; step < 25; ++step) {
+        const float yaw = initialYaw + step * 0.01f * 64.0f * degreesPerWorldTick;
+        sourceAirStep(expected, direction(yaw), 1000.0f * 250.0f / 100.0f);
+    }
+
+    assert(std::hypot(expected.x, expected.y) - std::hypot(actual.x, actual.y) > 15.0f);
+
+    for (int tick = firstTick - 2; tick < firstTick + 16; ++tick) {
+        const float yaw = std::remainder(initialYaw + (tick - firstTick + 1) * degreesPerWorldTick, 360.0f);
+        css.airYaw.Observe({100 + tick, tick, yaw, 0.0f, 1.0f, false});
+        if (tick < firstTick) {
+            continue;
+        }
+        css.move.m_vecViewAngles.y = yaw;
+        const auto base = tick * UnitsPerWorldTick;
+        float start = 0.0f;
+        for (auto next = css.grid.NextAfter(base); start < 1.0f; next += css.grid.step) {
+            const float end = next < base + UnitsPerWorldTick ? (Grid::Deadline(next) - tick / 64.0f) * 64.0f : 1.0f;
+            const float dt = (end - start) / 64.0f;
+            css.segment = {tick, start, end, dt, true};
+            Vector wish = direction(yaw);
+            float wishSpeed = 250.0f;
+            float acceleration = 1000.0f;
+            css.OnAirAccelerate(wish, wishSpeed, acceleration);
+            sourceAirStep(actual, wish, acceleration * wishSpeed * dt);
+            start = end;
+        }
+    }
+
+    assert(css.airBudgets == 25 && css.skippedAirCalls == 15 && css.airGaps == 0);
+    assert(std::hypot(actual.x - expected.x, actual.y - expected.y) < 0.001f);
+}
+
 int main() {
-    CheckSmoothTurn(100, -0.01884844f); // sin(-1.08 degrees) at the 100 Hz window end
+    CheckCssGainAcrossWorldTicks();
+    CheckSmoothTurn(100, -0.05233596f); // sin(-3 degrees) at the CSS window start
     CheckSmoothTurn(128, -0.02617695f); // sin(-1.50 degrees) at the 128 Hz window end
     // The 100 Hz step spans a mandatory 64 Hz world boundary.
     CheckSplit(100, {0, .64f, 1, .005625f, true}, {1, 0, .28f, .004375f, true}, {1, .28f, .92f, .01f, true});

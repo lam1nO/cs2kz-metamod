@@ -50,7 +50,7 @@ static void FirstHeldHopAfterLanding()
 	assert(gate.Check(go, step(2, 0.25f, 0.5f), true, true) == JumpCheck::Suppress);
 }
 
-static void AirYawUsesObservedCommandEndpoints()
+static void AirYawUsesObservedCommandAngles()
 {
 	const Grid css(100);
 	const Grid go(128);
@@ -69,8 +69,8 @@ static void AirYawUsesObservedCommandEndpoints()
 	observe(93, 16, -176.0f);
 	assert(std::abs(correction(go, 16, .0, -176.0f) + 1.5f) < 1e-5f);
 	assert(correction(go, 16, .5, -176.0f) == 0.0f);
-	assert(std::abs(correction(css, 16, .0, -176.0f) + 1.08f) < 1e-5f);
-	assert(correction(css, 16, .64, -176.0f) == 0.0f); // window ends beyond the last observed yaw
+	assert(correction(css, 16, .0, -176.0f) == -3.0f);
+	assert(std::abs(correction(css, 16, .64, -176.0f) + 1.08f) < 1e-5f); // second window opens inside the same tick
 	assert(correction(go, 16, .0, -178.0f) == 0.0f); // engine used a different yaw
 	assert(correction(go, 17, .0, -176.0f) == 0.0f); // stale command
 
@@ -100,7 +100,7 @@ static void AirYawUsesObservedCommandEndpoints()
 int main()
 {
 	FirstHeldHopAfterLanding();
-	AirYawUsesObservedCommandEndpoints();
+	AirYawUsesObservedCommandAngles();
 	assert(ParseTickrate("100") == 100);
 	assert(ParseTickrate("128") == 128);
 	assert(ParseTickrate("100.0") == 0);
