@@ -289,27 +289,27 @@
 	"Options - Beam Trail Color"
 	{
 		"en"	"Beam color"
-		"ru"	"Цвет !beam"
+		"ru"	"Цвет beam"
 	}
 	"Options - Beam Trail Width"
 	{
 		"en"	"Beam width"
-		"ru"	"Толщина !beam"
+		"ru"	"Толщина beam"
 	}
 	"Options - Lead Trail Ground Color"
 	{
 		"en"	"Lead color on ground"
-		"ru"	"Цвет !lead на земле"
+		"ru"	"Цвет lead на земле"
 	}
 	"Options - Lead Trail Air Color"
 	{
 		"en"	"Lead color in air"
-		"ru"	"Цвет !lead в воздухе"
+		"ru"	"Цвет lead в воздухе"
 	}
 	"Options - Lead Trail Width"
 	{
 		"en"	"Lead width"
-		"ru"	"Толщина !lead"
+		"ru"	"Толщина lead"
 	}
 	"Options - Menu Label BeamOffset"
 	{
