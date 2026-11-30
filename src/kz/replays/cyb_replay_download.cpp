@@ -619,7 +619,7 @@ namespace
 
 		ReplayHeader header;
 		return !bytes.empty() && header.ParseFromString(bytes) && header.version() >= 1 && header.version() <= KZ_REPLAY_VERSION
-			   && header.type() == RP_RUN && header.has_run() && header.has_map() && header.map().md5().size() == md5.size()
+			   && header.type() == cs2kz::replay::RP_RUN && header.has_run() && header.has_map() && header.map().md5().size() == md5.size()
 			   && KZ_STREQI(header.map().md5().c_str(), md5.c_str()) && KZ_STREQI(header.map().name().c_str(), map.c_str())
 			   && KZ_STREQI(header.run().course_name().c_str(), course.c_str())
 			   && KZ_STREQI(header.run().mode().short_name().c_str(), mode.c_str());
