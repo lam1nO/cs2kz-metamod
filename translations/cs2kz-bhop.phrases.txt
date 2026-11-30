@@ -54,4 +54,46 @@
 		"en"		"This replay uses a different map version."
 		"ru"		"Реплей записан на другой версии карты."
 	}
+	"Command Description - kz_ssj"
+	{
+		"en"		"Show BHop statistics for each jump"
+		"ru"		"Статистика каждого прыжка BHop"
+	}
+	"BHOP - SSJ Usage"
+	{
+		"en"		"Choose where to show SSJ with {blue}!ssj chat{default}, {blue}!ssj hud{default}, {blue}!ssj both{default} or {blue}!ssj off{default}."
+		"ru"		"Выбери, где показывать SSJ: {blue}!ssj chat{default}, {blue}!ssj hud{default}, {blue}!ssj both{default} или {blue}!ssj off{default}."
+	}
+	"BHOP - SSJ Off"
+	{
+		"en"		"SSJ {grey}off{default}"
+		"ru"		"SSJ {grey}выключена{default}"
+	}
+	"BHOP - SSJ Chat"
+	{
+		"en"		"SSJ in {green}chat{default}"
+		"ru"		"SSJ {green}в чате{default}"
+	}
+	"BHOP - SSJ HUD"
+	{
+		"en"		"SSJ on the {green}HUD{default}"
+		"ru"		"SSJ {green}на HUD{default}"
+	}
+	"BHOP - SSJ Both"
+	{
+		"en"		"SSJ in {green}chat and HUD{default}"
+		"ru"		"SSJ {green}в чате и на HUD{default}"
+	}
+	"BHOP - SSJ Prespeed"
+	{
+		"#format"	"speed:d"
+		"en"		"SSJ | Prespeed {blue}{speed}{default}"
+		"ru"		"SSJ | Престрейф {blue}{speed}{default}"
+	}
+	"BHOP - SSJ Jump"
+	{
+		"#format"	"jump:d,speed:d,gain:.1f,sync:.1f,strafes:d,time:s"
+		"en"		"SSJ | {blue}#{jump}{default} | Speed {blue}{speed}{default} | Gain {gain}% | Sync {sync}% | Strafes {strafes} | {time}"
+		"ru"		"SSJ | {blue}#{jump}{default} | Скорость {blue}{speed}{default} | Gain {gain}% | Sync {sync}% | Стрейфы {strafes} | {time}"
+	}
 }

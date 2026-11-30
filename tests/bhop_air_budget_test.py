@@ -28,6 +28,7 @@ ground_hooks = ''.join(extract_method(signature) for signature in (
 
 fixture = r'''
 #include "kz/mode/bhop_rules.h"
+#include "kz/mode/bhop_ssj.h"
 #include <algorithm>
 #include <array>
 #include <cassert>
@@ -74,7 +75,8 @@ constexpr unsigned FL_ONGROUND = 1;
 struct Vector { float x = 1.0f, y = 0.0f; };
 struct MoveData {
     struct { float y = 0.0f; } m_vecViewAngles;
-    float m_flMaxSpeed = 250.0f;
+    float m_flMaxSpeed = 250.0f, m_flForwardMove = 0.0f, m_flSideMove = 0.0f;
+    Vector m_vecVelocity;
 };
 struct Pawn {
     float water = 0.0f;
@@ -131,6 +133,7 @@ struct Mode : KZVanillaModeService {
     CVValue_t *stopSpeedValue = nullptr;
     f32 savedStopSpeed = 0.0f;
     AirYawSamples airYaw;
+    SsjSeries ssj;
     MoveData move;
     Player fixturePlayer;
     std::array<float, 4> slots {};
@@ -155,6 +158,8 @@ void CheckSplit(int rate, MovementSegment first, MovementSegment second, Movemen
     assert(airAccelerate == 1000.0f);
     assert(setting("sv_air_max_wishspeed") == 30.0f);
 
+    mode.ssj.Takeoff(260.0f, false);
+    mode.move.m_vecVelocity.x = 15.0f;
     Vector wishDir;
     float rawWishSpeed = 250.0f;
     const auto call = [&](MovementSegment segment) {
@@ -165,9 +170,13 @@ void CheckSplit(int rate, MovementSegment first, MovementSegment second, Movemen
         return acceleration;
     };
     assert(std::abs(call(first) * first.dt - airAccelerate / rate) < 1e-4f);
+    mode.move.m_vecVelocity.x = 40.0f;
     assert(call(second) == 0.0f);
     assert(call({}) == airAccelerate);
+    mode.move.m_vecVelocity.x = 15.0f;
     assert(std::abs(call(next) * next.dt - airAccelerate / rate) < 1e-4f);
+    const auto jump = mode.ssj.Takeoff(370.0f, true);
+    assert(jump.gain == 50.0f && jump.sync == 100.0f);
     assert(mode.airBudgets == 2 && mode.skippedAirCalls == 1 && mode.airGaps == 0);
 }
 

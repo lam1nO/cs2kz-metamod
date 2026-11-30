@@ -1,6 +1,7 @@
 #include "kz_bhop.h"
 
 #include "bhop_rngfix_mode.h"
+#include "bhop_ssj.h"
 
 #include "kz_mode_vnl.h"
 #include "kz/language/kz_language.h"
@@ -24,6 +25,9 @@ namespace
 	using namespace KZ::bhop;
 
 	CConVarRef<f32> bhopStopSpeed("sv_stopspeed");
+	constexpr char SsjPreference[] = "bhopSsjOutput";
+	enum SsjOutput { SsjOff = 0, SsjChat = 1, SsjHud = 2, SsjBoth = SsjChat | SsjHud };
+	constexpr std::array<const char *, 4> SsjOutputNames {"off", "chat", "hud", "both"};
 
 	// Initial Auto rules for activation on the BHop canary. Collisions, gravity
 	// and ground movement still run in Source 2.
@@ -43,7 +47,7 @@ namespace
 					ground.accelerate, // sv_accelerate
 					ground.useWeaponAcceleration, // sv_accelerate_use_weapon_speed
 					1000.0f, // sv_airaccelerate
-					30.0f, // sv_air_max_wishspeed
+					AirWishspeedCap, // sv_air_max_wishspeed
 					true, // sv_autobunnyhopping
 					0.0f, // sv_bounce
 					true, // sv_enablebunnyhopping
@@ -166,7 +170,14 @@ namespace
 			this->Schedule(true);
 		}
 
-		void OnProcessMovement() override { this->rngfix.ClearMove(); }
+		void OnProcessMovement() override
+		{
+			this->rngfix.ClearMove();
+			if (this->ssj.Last().jump && !this->HasSsjPawn())
+			{
+				this->ResetSsj();
+			}
+		}
 
 		void OnProcessMovementPost() override
 		{
@@ -178,6 +189,21 @@ namespace
 		{
 			this->player->triggerService->ApplyMissedLandingPush();
 			KZVanillaModeService::OnAirMove();
+		}
+
+		void OnAirMovePost() override
+		{
+			KZVanillaModeService::OnAirMovePost();
+			if (this->ssj.Last().jump)
+			{
+				const auto segment = this->GetSegment();
+				if (segment.valid)
+				{
+					const auto window = this->grid.Window(segment.tick, segment.start);
+					// Count coasting only if this whole window lacks an air budget.
+					this->ssj.Coast(window);
+				}
+			}
 		}
 
 		void OnTryPlayerMove(Vector *firstDest, trace_t *firstTrace, bool *surfing) override
@@ -202,6 +228,7 @@ namespace
 		{
 			KZVanillaModeService::Reset();
 			this->rngfix.Reset();
+			this->ResetSsj();
 			this->landingGate.Clear();
 			this->airYaw.Clear();
 			this->withinWalkStep = false;
@@ -305,7 +332,7 @@ namespace
 			}
 		}
 
-		void OnAirAccelerate(Vector &wishdir, f32 &, f32 &acceleration) override
+		void OnAirAccelerate(Vector &wishdir, f32 &wishspeed, f32 &acceleration) override
 		{
 			const auto segment = this->GetSegment();
 			if (!segment.valid)
@@ -339,6 +366,11 @@ namespace
 				const f32 x = wishdir.x;
 				wishdir.x = x * cosine - wishdir.y * sine;
 				wishdir.y = x * sine + wishdir.y * cosine;
+			}
+			if (this->ssj.Last().jump)
+			{
+				const float projection = move->m_vecVelocity.x * wishdir.x + move->m_vecVelocity.y * wishdir.y;
+				this->ssj.Sample(window, wishspeed, projection, move->m_flForwardMove, move->m_flSideMove);
 			}
 			if (this->traceRemaining > 0)
 			{
@@ -416,6 +448,10 @@ namespace
 				const auto segment = this->GetSegment();
 				this->landingGate.RecordLanding(segment, this->player->IsButtonPressed(IN_JUMP, true));
 				this->landingPawn = this->player->GetPlayerPawn()->GetRefEHandle();
+				if (segment.valid && this->ssj.Last().jump)
+				{
+					this->ssjLanding = Grid::ObservedTime(segment.tick, segment.end);
+				}
 			}
 			if (!this->rngfix.Land(*this->player))
 			{
@@ -430,6 +466,14 @@ namespace
 			{
 				++this->takeoffs;
 				const auto segment = this->GetSegment();
+				if (segment.valid && this->IsWalkingDry() && !this->player->takeoffFromLadder)
+				{
+					this->RecordSsjTakeoff(segment);
+				}
+				else
+				{
+					this->ResetSsj();
+				}
 				if (segment.valid && this->traceRemaining > 0)
 				{
 					this->player->PrintConsole(false, false,
@@ -437,6 +481,10 @@ namespace
 						static_cast<long long>(segment.tick), segment.start, this->player->IsButtonPressed(IN_JUMP, true),
 						this->player->IsPerfing(true), this->player->takeoffVelocity.Length2D());
 				}
+			}
+			else
+			{
+				this->ResetSsj();
 			}
 		}
 
@@ -446,6 +494,10 @@ namespace
 			if (position || angles || velocity)
 			{
 				this->airYaw.Clear();
+			}
+			if (position || velocity)
+			{
+				this->ResetSsj();
 			}
 			if (position)
 			{
@@ -458,9 +510,20 @@ namespace
 		void OnChangeMoveType(MoveType_t) override
 		{
 			this->rngfix.Reset();
+			this->ResetSsj();
 			this->landingGate.Clear();
 			this->airYaw.Clear();
 			this->withinWalkStep = false;
+		}
+
+		const SsjJump *GetSsjJump()
+		{
+			return this->ssj.Last().jump && this->HasSsjPawn() ? &this->ssj.Last() : nullptr;
+		}
+		void ResetSsj()
+		{
+			this->ssj.Reset();
+			this->ssjLanding = -1.0;
 		}
 
 		void PrintDiagnostics(bool trace)
@@ -480,6 +543,40 @@ namespace
 		}
 
 	private:
+		bool HasSsjPawn()
+		{
+			auto *pawn = this->player->GetPlayerPawn();
+			return pawn && this->player->IsAlive() && this->ssjPawn == pawn->GetRefEHandle();
+		}
+
+		void RecordSsjTakeoff(const MovementSegment &segment)
+		{
+			const auto output = this->player->optionService->GetPreferenceInt(SsjPreference);
+			const float speed = this->player->takeoffVelocity.Length2D();
+			if (output == SsjOff || !std::isfinite(speed))
+			{
+				this->ResetSsj();
+				return;
+			}
+			this->ssjPawn = this->player->GetPlayerPawn()->GetRefEHandle();
+			const double landing = std::exchange(this->ssjLanding, -1.0);
+			const bool chained = SsjLinkedTakeoff(landing, Grid::ObservedTime(segment.tick, segment.start));
+			const auto &jump = this->ssj.Takeoff(speed, chained);
+			if (!(output & SsjChat))
+			{
+				return;
+			}
+			if (jump.jump == 1)
+			{
+				this->player->languageService->PrintChat(true, false, "BHOP - SSJ Prespeed", jump.speed);
+				return;
+			}
+			auto *timer = this->player->timerService;
+			const auto time = timer->GetTimerRunning() ? utils::FormatTime(timer->GetTime()) : CUtlString("—");
+			this->player->languageService->PrintChat(true, false, "BHOP - SSJ Jump", jump.jump, jump.speed,
+				jump.gain, jump.sync, jump.strafes, time.Get());
+		}
+
 		MovementSegment GetSegment() const
 		{
 			const auto *move = this->player->currentMoveData;
@@ -563,6 +660,9 @@ namespace
 		LandingJumpGate landingGate;
 		BhopRngFix rngfix;
 		AirYawSamples airYaw;
+		SsjSeries ssj;
+		CEntityHandle ssjPawn {};
+		double ssjLanding = -1.0;
 		CEntityHandle yawPawn {};
 		u32 lastConsumedAngleChange = 0;
 		CEntityHandle landingPawn {};
@@ -803,5 +903,50 @@ SCMD(kz_bhopdiag, SCFL_MODESTYLE)
 	{
 		static_cast<BhopMode *>(player->modeService)->PrintDiagnostics(KZ_STREQI(args->Arg(1), "trace"));
 	}
+	return true;
+}
+
+bool KZ::bhop::GetSsjHud(KZPlayer *viewer, KZPlayer *source, char *text, size_t size)
+{
+	if (viewer != source || !source->IsAlive() || !PlayerTickrate(source) || !(viewer->optionService->GetPreferenceInt(SsjPreference) & SsjHud))
+	{
+		return false;
+	}
+	const auto *jump = static_cast<BhopMode *>(source->modeService)->GetSsjJump();
+	if (!jump || jump->jump < 2)
+	{
+		return false;
+	}
+	V_snprintf(text, size, "#%d  %d  G %.0f%%  S %.0f%%  %d", jump->jump, jump->speed, jump->gain, jump->sync, jump->strafes);
+	return true;
+}
+
+SCMD(kz_ssj, SCFL_MODESTYLE)
+{
+	KZPlayer *player = g_pKZPlayerManager->ToPlayer(controller);
+	if (!PlayerTickrate(player) || !player->GetClient())
+	{
+		return true;
+	}
+	const auto current = player->optionService->GetPreferenceInt(SsjPreference);
+	const char *arg = args->Arg(1);
+	int output = current ? SsjOff : SsjChat;
+	if (args->ArgC() > 1)
+	{
+		const auto it = std::find_if(SsjOutputNames.begin(), SsjOutputNames.end(), [arg](const char *name) { return KZ_STREQI(arg, name); });
+		if (it == SsjOutputNames.end() || args->ArgC() != 2)
+		{
+			player->languageService->PrintChat(true, false, "BHOP - SSJ Usage");
+			return true;
+		}
+		output = static_cast<int>(it - SsjOutputNames.begin());
+	}
+	player->optionService->SetPreferenceInt(SsjPreference, output);
+	if (output == SsjOff || current == SsjOff)
+	{
+		static_cast<BhopMode *>(player->modeService)->ResetSsj();
+	}
+	constexpr const char *phrases[] = {"BHOP - SSJ Off", "BHOP - SSJ Chat", "BHOP - SSJ HUD", "BHOP - SSJ Both"};
+	player->languageService->PrintChat(true, false, phrases[output]);
 	return true;
 }

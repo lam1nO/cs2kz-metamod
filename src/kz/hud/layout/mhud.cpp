@@ -239,7 +239,7 @@ void KZHUDService::UpdatePrespeedElement(CCSCustomHudLayout *layout, KZPlayer *s
 	// (origin/master:src/kz/hud/layout/mhud.cpp:63-84): свои префы mhudPrespeedPrecise/
 	// mhudPrespeedBrackets/mhudPrespeedHideWalkOff, а не общий с самой скоростью speedPrecise.
 	const MHUDLayoutPrefs &prefs = this->GetLayoutPrefs();
-	char text[16];
+	char text[96];
 	const char *format = prefs.prespeedBrackets ? (prefs.prespeedPrecise ? "(%.2f)" : "(%.0f)") : (prefs.prespeedPrecise ? "%.2f" : "%.0f");
 	V_snprintf(text, sizeof(text), format, info.prespeed.Length2D());
 	Color color;
@@ -261,6 +261,7 @@ void KZHUDService::UpdatePrespeedElement(CCSCustomHudLayout *layout, KZPlayer *s
 	// origin/master:src/kz/hud/layout/mhud.cpp:82). Бейджи живут ровно по тому же условию.
 	const bool takeoffShown = info.hasPrespeed && !(prefs.prespeedHideWalkOff && info.walkedOff);
 	const bool show = this->IsLayoutElementEnabled(LayoutElement::Prespeed) && takeoffShown;
+	const bool showSsj = show && !info.walkedOff && KZ::bhop::GetSsjHud(this->player, source, text, sizeof(text));
 
 	// Бейджи PERF/JB/CJ/JOF живут ровно столько же, сколько число престрейфа их взлёта. perfing
 	// (inPerf) и jumpbug (fromDuckbug) сбрасываются на приземлении, а престрейф висит ещё
@@ -293,7 +294,7 @@ void KZHUDService::UpdatePrespeedElement(CCSCustomHudLayout *layout, KZPlayer *s
 		litNow[b] = lit && extra.indLatch[b];
 	}
 	// Прицепленные — полосой у числа (только когда число на экране), отцепленные — своими элементами.
-	this->ApplyJumpIndicators(layout, "", extra, prefs, show, litNow, extra.indLatchJof);
+	this->ApplyJumpIndicators(layout, "", extra, prefs, show && !showSsj, litNow, extra.indLatchJof);
 	this->UpdateLayoutElement(layout, LayoutElement::Prespeed, show, text, color, force);
 	for (i32 b = 0; b < KZ_JUMP_BADGES; b++)
 	{
