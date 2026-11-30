@@ -29,6 +29,31 @@ namespace KZ::bhop
 		return rate == 100 ? Mode100 : Mode128;
 	}
 
+	struct TickrateConfirmation
+	{
+		static constexpr double Timeout = 10.0;
+		int rate {};
+		double runStart {}, expires {};
+		std::int64_t armedTick = -1;
+
+		bool Pending(int requested, double start, double now) const
+		{
+			return requested != 0 && this->rate == requested && this->runStart == start && now < this->expires;
+		}
+
+		bool Select(int requested, double start, double now, std::int64_t tick)
+		{
+			if (this->Pending(requested, start, now))
+			{
+				return tick > this->armedTick;
+			}
+			*this = {requested, start, now + Timeout, tick};
+			return false;
+		}
+
+		void Clear() { *this = {}; }
+	};
+
 	struct Grid
 	{
 		explicit constexpr Grid(int rate) : step(3200 / rate) {}

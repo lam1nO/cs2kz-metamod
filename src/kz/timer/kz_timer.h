@@ -318,6 +318,7 @@ public:
 	}
 
 	f64 GetTime();
+	f64 GetBhopStartTick() const { return this->bhopStartTick; }
 
 	// Task 2 (SavedRuns): срез приватных полей таймера для сериализации снапшота незавершённого рана.
 	// Не мутирует состояние. Восстановление (Task 4) — отдельный RestoreFromSnapshot.

@@ -343,11 +343,12 @@ SpeedInfo KZHUDService::GetSpeedInfo()
 	{
 		info.prespeed = src->takeoffVelocity;
 	}
-	info.perfing = src->IsPerfing() && !src->possibleLadderHop && !src->takeoffFromLadder;
-	info.jumpbug = src->hudService->fromDuckbug;
+	const bool showKzIndicators = !KZ::bhop::Enabled();
+	info.perfing = showKzIndicators && src->IsPerfing() && !src->possibleLadderHop && !src->takeoffFromLadder;
+	info.jumpbug = showKzIndicators && src->hudService->fromDuckbug;
 	// Crouch-jump имеет смысл только на взлёте (см. useTakeoff у апстрима) — вне hasPrespeed
 	// красить скорость в CJ-цвет было бы враньём (взлёта уже/ещё нет).
-	info.crouchJump = info.hasPrespeed && src->hudService->crouchJumping;
+	info.crouchJump = showKzIndicators && info.hasPrespeed && src->hudService->crouchJumping;
 	// walkedOff — «ушёл с края»: отрыв без прыжка и не с лестницы (апстрим один-в-один,
 	// origin/master:src/kz/hud/kz_hud.cpp:113). Как и crouchJump, осмыслен только на взлёте:
 	// вне hasPrespeed престрейф всё равно скрыт, но false здесь честнее нулевого поля.
@@ -358,7 +359,7 @@ SpeedInfo KZHUDService::GetSpeedInfo()
 	// Уход с края — не прыжок: у Fall его и так нет, проверка walkedOff — на случай отрыва без
 	// своего Jump (реплей-бот, первый прыжок после спавна).
 	// На лестнице и в noclip hasPrespeed тоже бывает, а хвост jumps — прошлый прыжок: там JOF нет.
-	if (info.hasPrespeed && !info.walkedOff && src->GetPlayerPawn()->m_MoveType() == MOVETYPE_WALK && src->jumpstatsService
+	if (showKzIndicators && info.hasPrespeed && !info.walkedOff && src->GetPlayerPawn()->m_MoveType() == MOVETYPE_WALK && src->jumpstatsService
 		&& src->jumpstatsService->jumps.Count() > 0)
 	{
 		info.jof = src->jumpstatsService->jumps.Tail().GetTakeoffEdge();
@@ -1131,8 +1132,9 @@ std::string KZHUDService::BuildVersionCHud(KZPlayer *dataSource, bool suppressSp
 			// mhud*Color игрока: те префы про цвета элементов panorama-худа, и чужое значение
 			// делало престрейф невидимым. Зазор — nbsp, как во всех остальных строках (обычный
 			// пробел схлопывается).
+			const bool showKzIndicators = !KZ::bhop::Enabled();
 			const char *tint = KZ_HUD_C_WHITE;
-			if (dataSource->IsPerfing() && !dataSource->possibleLadderHop && !dataSource->takeoffFromLadder)
+			if (showKzIndicators && dataSource->IsPerfing() && !dataSource->possibleLadderHop && !dataSource->takeoffFromLadder)
 			{
 				tint = dataSource->hudService->fromDuckbug ? KZ_HUD_C_JUMPBUG : KZ_HUD_C_PERF;
 			}
@@ -1144,13 +1146,12 @@ std::string KZHUDService::BuildVersionCHud(KZPlayer *dataSource, bool suppressSp
 			// ставится на отрыве, но Jump::End() на приземлении может дотюнить классификацию;
 			// jumps.Tail() это последний (текущий, если ещё в воздухе) прыжок (см.
 			// Jump::GetJumpType, kz_jumpstats.h:316-319). JB приоритетнее.
-			bool isJumpbug =
-				dataSource->jumpstatsService->jumps.Count() > 0 && dataSource->jumpstatsService->jumps.Tail().GetJumpType() == JumpType_Jumpbug;
+			const bool isJumpbug = showKzIndicators && dataSource->jumpstatsService->jumps.Count() > 0 && dataSource->jumpstatsService->jumps.Tail().GetJumpType() == JumpType_Jumpbug;
 			if (isJumpbug)
 			{
 				takeoff += "&#160;<font class='" KZ_HUD_FS_SECONDARY "'><font color='" KZ_HUD_C_JUMPBUG "'>JB</font></font>";
 			}
-			else if (dataSource->hudService->crouchJumping)
+			else if (showKzIndicators && dataSource->hudService->crouchJumping)
 			{
 				takeoff += "&#160;<font class='" KZ_HUD_FS_SECONDARY "'><font color='" KZ_HUD_C_CJ "'>C</font></font>";
 			}

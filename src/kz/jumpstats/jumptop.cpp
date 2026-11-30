@@ -1,5 +1,6 @@
 #include "kz/hud/layout/gsmenu.h"
 #include "jumptop.h"
+#include "kz/mode/kz_bhop.h"
 
 #include <cmath>
 
@@ -684,7 +685,7 @@ void KZ::jumptop::Init()
 
 void KZ::jumptop::OnJumpFinish(KZPlayer *player, Jump *jump)
 {
-	if (!player || player->IsFakeClient() || player->IsCSTV() || !KZDatabaseService::IsReady())
+	if (KZ::bhop::Enabled() || !player || player->IsFakeClient() || player->IsCSTV() || !KZDatabaseService::IsReady())
 	{
 		return;
 	}

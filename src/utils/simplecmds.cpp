@@ -6,6 +6,7 @@
 #include "../kz/kz.h"
 #include "../kz/language/kz_language.h"
 #include "../kz/option/kz_option.h"
+#include "kz/mode/kz_bhop.h"
 #include "../kz/weapon/kz_weapon.h"
 #include "utils/tables.h"
 
@@ -67,11 +68,16 @@ static_global ScmdManager g_cmdManager = {};
 
 #define SCMD_COOLDOWN 0.2f
 
+static_global bool CommandAvailable(u64 flags)
+{
+	return !(flags & SCFL_JUMPSTATS) || !KZ::bhop::Enabled();
+}
+
 // Blocks commands from clients who aren't fully in-game yet, and enforces a cooldown between commands.
 // Silent when blocking for not-in-game (client can't receive chat yet); prints the remaining wait when on cooldown.
 static_global bool CanRunCommand(KZPlayer *player, u64 flags)
 {
-	if (!player->IsInGame())
+	if (!player->IsInGame() || !CommandAvailable(flags))
 	{
 		return false;
 	}
@@ -118,7 +124,7 @@ static_global void PrintCategoryCommands(KZPlayer *player, i32 category, bool pr
 	CUtlVector<i32> callbackRowIndices;
 	for (i32 i = 0; i < g_cmdManager.cmdCount; i++)
 	{
-		if (cmds[i].flags & (1ull << category))
+		if ((cmds[i].flags & (1ull << category)) && CommandAvailable(cmds[i].flags))
 		{
 			i32 existingIndex = uniqueCallbacks.Find(cmds[i].descKey);
 			if (existingIndex == -1)
@@ -226,7 +232,7 @@ static_function void PrintChatCommandList(KZPlayer *player)
 		for (i32 n = 0; n < cat.count; n++)
 		{
 			Scmd *cmd = FindCmdByName(cat.names[n]);
-			if (!cmd || !(cmd->flags & SCFL_HELP))
+			if (!cmd || !(cmd->flags & SCFL_HELP) || !CommandAvailable(cmd->flags))
 			{
 				continue; // не зарегистрирована или не в whitelist
 			}

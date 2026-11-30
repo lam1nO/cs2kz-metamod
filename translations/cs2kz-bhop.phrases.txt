@@ -10,10 +10,10 @@
 		"en"		"Print BHop movement diagnostics in the console"
 		"ru"		"Диагностика движения BHop в консоли"
 	}
-	"BHOP - Tickrate Usage"
+	"BHOP - Tickrate Unavailable"
 	{
-		"en"		"Choose a tickrate with !tickrate 100 or !tickrate 128."
-		"ru"		"Выбери тикрейт командой !tickrate 100 или !tickrate 128."
+		"en"		"Tickrate menu unavailable."
+		"ru"		"Меню тикрейта недоступно."
 	}
 	"BHOP - Tickrate Menu"
 	{
@@ -25,13 +25,12 @@
 	{
 		"#format"	"rate:d"
 		"en"		"Stop run and switch to {rate}"
-		"ru"		"Остановить забег и выбрать {rate}"
+		"ru"		"Прервать забег и выбрать {rate}"
 	}
 	"BHOP - Confirm Tickrate"
 	{
-		"#format"	"rate:d"
-		"en"		"End the run and return to start? Select {rate} again or enter !tickrate {rate} confirm."
-		"ru"		"Завершить забег и вернуться на старт? Выбери {rate} ещё раз или введи !tickrate {rate} confirm."
+		"en"		"Press E again to stop the run"
+		"ru"		"E ещё раз — прервать забег"
 	}
 	"BHOP - Tickrate Selected"
 	{
@@ -54,35 +53,35 @@
 		"en"		"This replay uses a different map version."
 		"ru"		"Реплей записан на другой версии карты."
 	}
-	"Command Description - kz_ssj"
+	"BHOP - SSJ Settings"
 	{
-		"en"		"Show BHop statistics for each jump"
-		"ru"		"Статистика каждого прыжка BHop"
+		"en"		"Jump stats (SSJ)"
+		"ru"		"Статистика прыжков (SSJ)"
 	}
-	"BHOP - SSJ Usage"
+	"BHOP - SSJ Settings Hint"
 	{
-		"en"		"Choose where to show SSJ with {blue}!ssj chat{default}, {blue}!ssj hud{default}, {blue}!ssj both{default} or {blue}!ssj off{default}."
-		"ru"		"Выбери, где показывать SSJ: {blue}!ssj chat{default}, {blue}!ssj hud{default}, {blue}!ssj both{default} или {blue}!ssj off{default}."
+		"en"		"Show prespeed, gain and sync in chat or on the Panorama HUD."
+		"ru"		"Показывает престрейф, Gain и Sync в чате или на худе Panorama."
 	}
 	"BHOP - SSJ Off"
 	{
-		"en"		"SSJ {grey}off{default}"
-		"ru"		"SSJ {grey}выключена{default}"
+		"en"		"Off"
+		"ru"		"Выключено"
 	}
 	"BHOP - SSJ Chat"
 	{
-		"en"		"SSJ in {green}chat{default}"
-		"ru"		"SSJ {green}в чате{default}"
+		"en"		"Chat"
+		"ru"		"Чат"
 	}
 	"BHOP - SSJ HUD"
 	{
-		"en"		"SSJ on the {green}HUD{default}"
-		"ru"		"SSJ {green}на HUD{default}"
+		"en"		"HUD"
+		"ru"		"Худ"
 	}
 	"BHOP - SSJ Both"
 	{
-		"en"		"SSJ in {green}chat and HUD{default}"
-		"ru"		"SSJ {green}в чате и на HUD{default}"
+		"en"		"Chat and HUD"
+		"ru"		"Чат и худ"
 	}
 	"BHOP - SSJ Prespeed"
 	{

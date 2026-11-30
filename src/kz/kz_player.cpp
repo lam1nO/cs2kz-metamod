@@ -405,7 +405,10 @@ void KZPlayer::OnProcessMovement()
 		this->styleServices[i]->OnProcessMovement();
 	}
 
-	this->jumpstatsService->OnProcessMovement();
+	if (!KZ::bhop::PlayerTickrate(this))
+	{
+		this->jumpstatsService->OnProcessMovement();
+	}
 	this->checkpointService->TpHoldPlayerStill();
 	// WASD-режим редактора зон: держит игрока и двигает точку зоны.
 	KZ::zones::OnEditorProcessMovement(this);
@@ -416,13 +419,19 @@ void KZPlayer::OnProcessMovementPost()
 	VPROF_BUDGET(__func__, "CS2KZ");
 
 	this->anticheatService->OnProcessMovementPost();
-	this->jumpstatsService->UpdateJump();
+	if (!KZ::bhop::PlayerTickrate(this))
+	{
+		this->jumpstatsService->UpdateJump();
+	}
 	this->modeService->OnProcessMovementPost();
 	FOR_EACH_VEC(this->styleServices, i)
 	{
 		this->styleServices[i]->OnProcessMovementPost();
 	}
-	this->jumpstatsService->OnProcessMovementPost();
+	if (!KZ::bhop::PlayerTickrate(this))
+	{
+		this->jumpstatsService->OnProcessMovementPost();
+	}
 	this->triggerService->OnProcessMovementPost();
 	KZ::replaysystem::OnProcessMovementPost(this);
 	this->ztopwatchService->OnProcessMovementPost();
@@ -768,7 +777,10 @@ void KZPlayer::OnAirAccelerate(Vector &wishdir, f32 &wishspeed, f32 &accel)
 	{
 		this->styleServices[i]->OnAirAccelerate(wishdir, wishspeed, accel);
 	}
-	this->jumpstatsService->OnAirAccelerate();
+	if (!KZ::bhop::PlayerTickrate(this))
+	{
+		this->jumpstatsService->OnAirAccelerate();
+	}
 }
 
 void KZPlayer::OnAirAcceleratePost(Vector wishdir, f32 wishspeed, f32 accel)
@@ -778,7 +790,10 @@ void KZPlayer::OnAirAcceleratePost(Vector wishdir, f32 wishspeed, f32 accel)
 	{
 		this->styleServices[i]->OnAirAcceleratePost(wishdir, wishspeed, accel);
 	}
-	this->jumpstatsService->OnAirAcceleratePost(wishdir, wishspeed, accel);
+	if (!KZ::bhop::PlayerTickrate(this))
+	{
+		this->jumpstatsService->OnAirAcceleratePost(wishdir, wishspeed, accel);
+	}
 }
 
 void KZPlayer::OnFriction()
@@ -829,7 +844,10 @@ void KZPlayer::OnTryPlayerMove(Vector *pFirstDest, trace_t *pFirstTrace, bool *b
 	{
 		this->styleServices[i]->OnTryPlayerMove(pFirstDest, pFirstTrace, bIsSurfing);
 	}
-	this->jumpstatsService->OnTryPlayerMove();
+	if (!KZ::bhop::PlayerTickrate(this))
+	{
+		this->jumpstatsService->OnTryPlayerMove();
+	}
 }
 
 void KZPlayer::OnTryPlayerMovePost(Vector *pFirstDest, trace_t *pFirstTrace, bool *bIsSurfing)
@@ -840,7 +858,10 @@ void KZPlayer::OnTryPlayerMovePost(Vector *pFirstDest, trace_t *pFirstTrace, boo
 	{
 		this->styleServices[i]->OnTryPlayerMovePost(pFirstDest, pFirstTrace, bIsSurfing);
 	}
-	this->jumpstatsService->OnTryPlayerMovePost();
+	if (!KZ::bhop::PlayerTickrate(this))
+	{
+		this->jumpstatsService->OnTryPlayerMovePost();
+	}
 }
 
 void KZPlayer::OnCategorizePosition(bool bStayOnGround)
@@ -948,7 +969,10 @@ void KZPlayer::OnStartTouchGround()
 {
 	VPROF_BUDGET(__func__, "CS2KZ");
 	this->anticheatService->CreateLandEvent();
-	this->jumpstatsService->OnStartTouchGround();
+	if (!KZ::bhop::PlayerTickrate(this))
+	{
+		this->jumpstatsService->OnStartTouchGround();
+	}
 	this->timerService->OnStartTouchGround();
 	this->modeService->OnStartTouchGround();
 	FOR_EACH_VEC(this->styleServices, i)
@@ -975,7 +999,10 @@ void KZPlayer::OnStopTouchGround()
 	{
 		this->styleServices[i]->OnStopTouchGround();
 	}
-	this->jumpstatsService->AddJump();
+	if (!KZ::bhop::PlayerTickrate(this))
+	{
+		this->jumpstatsService->AddJump();
+	}
 	this->triggerService->OnStopTouchGround();
 	this->hudService->OnStopTouchGround();
 }
@@ -984,7 +1011,10 @@ void KZPlayer::OnChangeMoveType(MoveType_t oldMoveType)
 {
 	VPROF_BUDGET(__func__, "CS2KZ");
 	this->anticheatService->OnChangeMoveType(oldMoveType);
-	this->jumpstatsService->OnChangeMoveType(oldMoveType);
+	if (!KZ::bhop::PlayerTickrate(this))
+	{
+		this->jumpstatsService->OnChangeMoveType(oldMoveType);
+	}
 	this->timerService->OnChangeMoveType(oldMoveType);
 	this->modeService->OnChangeMoveType(oldMoveType);
 	FOR_EACH_VEC(this->styleServices, i)
@@ -997,7 +1027,10 @@ void KZPlayer::OnTeleport(const Vector *origin, const QAngle *angles, const Vect
 {
 	VPROF_BUDGET(__func__, "CS2KZ");
 	this->lastTeleportTime = g_pKZUtils->GetServerGlobals()->curtime;
-	this->jumpstatsService->HandleTeleport(origin || velocity);
+	if (!KZ::bhop::PlayerTickrate(this))
+	{
+		this->jumpstatsService->HandleTeleport(origin || velocity);
+	}
 	this->modeService->OnTeleport(origin, angles, velocity);
 	this->timerService->OnTeleport(origin, angles, velocity);
 	this->recordingService->OnTeleport(origin, angles, velocity);

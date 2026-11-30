@@ -176,7 +176,10 @@ bool KZPlugin::Load(PluginId id, ISmmAPI *ismm, char *error, size_t maxlen, bool
 	// сюда не добавлен и не предполагается.
 	KZMiscMenu_Register();
 	KZLocalOptionsMenu_Register();
-	KZJumpstatsMenu_Register();
+	if (!KZ::bhop::Enabled())
+	{
+		KZJumpstatsMenu_Register();
+	}
 	// Оформление самого меню — последней категорией: трогают реже всего остального.
 	KZMenuChromeMenu_Register();
 	KZLanguageService::Init();
@@ -211,7 +214,10 @@ bool KZPlugin::Load(PluginId id, ISmmAPI *ismm, char *error, size_t maxlen, bool
 
 	KZTipService::Init();
 	KZAnticheatService::Init();
-	KZ::jumptop::Init();
+	if (!KZ::bhop::Enabled())
+	{
+		KZ::jumptop::Init();
+	}
 	if (late)
 	{
 		g_steamAPI.Init();

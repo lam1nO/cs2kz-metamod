@@ -9,6 +9,7 @@
 #include "kz/option/menu/model.h"
 #include "kz/option/kz_option.h"
 #include "kz/language/kz_language.h"
+#include "kz/mode/kz_bhop.h"
 
 #include "tier0/memdbgon.h"
 
@@ -320,6 +321,15 @@ static_function const char *HiddenElementPageKey(i32 index)
 	}
 }
 
+static_function void GetSsjChoices(KZPlayer *player, i64, std::vector<KZChoice> &out)
+{
+	constexpr const char *phrases[] = {"BHOP - SSJ Off", "BHOP - SSJ Chat", "BHOP - SSJ HUD", "BHOP - SSJ Both"};
+	for (i64 id = 0; id < KZ_ARRAYSIZE(phrases); ++id)
+	{
+		out.push_back({player->languageService->PrepareMessage(phrases[id]), id});
+	}
+}
+
 void KZHUDService::InitMenuPrefs()
 {
 	// Дерево, а не плоский список (задача «дерево категорий»): страницы худа — ПОДКАТЕГОРИИ
@@ -337,6 +347,19 @@ void KZHUDService::InitMenuPrefs()
 	KZOptNode *general = KZ::menu::AddSub(hud, "HUD - Menu Cat General");
 	s_hudGeneralNode = general;
 	KZ::menu::AddChoice(general, "HUD - Menu Label HudType", GetHudTypeChoices, GetHudTypeCurrent, OnHudTypePick);
+	if (KZ::bhop::Enabled())
+	{
+		KZ::menu::AddChoice(general, "BHOP - SSJ Settings", GetSsjChoices,
+			[](KZPlayer *player, i64) -> i64 { return KZ::bhop::GetSsjOutput(player); },
+			[](KZPlayer *player, i64, i64 value) {
+				if (value >= 0 && value <= 3)
+				{
+					KZ::bhop::SetSsjOutput(player, static_cast<int>(value));
+				}
+			});
+		KZ::menu::SetItemPref(general, KZ::bhop::SsjPreference, KZOptStorage::Int, 0);
+		KZ::menu::SetItemSubtext(general, "BHOP - SSJ Settings Hint");
+	}
 	// Общий пункт "Outline" убран (задача 4): обводка стала поэлементной
 	// (LAYOUT_ELEMENTS[*].outlineKey у каждого элемента свой, пункт — в AddHudElementItems),
 	// два источника одной и той же настройки — прямой путь к рассинхрону.

@@ -12,6 +12,7 @@
 #include "kz/trigger/kz_trigger.h"
 #include "sdk/usercmd.h"
 #include "utils/simplecmds.h"
+#include "utils/ctimer.h"
 #include "utils/utils.h"
 
 #include "vendor/mm-cs2menus/src/public/ics2menus.h"
@@ -25,9 +26,7 @@ namespace
 	using namespace KZ::bhop;
 
 	CConVarRef<f32> bhopStopSpeed("sv_stopspeed");
-	constexpr char SsjPreference[] = "bhopSsjOutput";
 	enum SsjOutput { SsjOff = 0, SsjChat = 1, SsjHud = 2, SsjBoth = SsjChat | SsjHud };
-	constexpr std::array<const char *, 4> SsjOutputNames {"off", "chat", "hud", "both"};
 
 	// Initial Auto rules for activation on the BHop canary. Collisions, gravity
 	// and ground movement still run in Source 2.
@@ -551,7 +550,7 @@ namespace
 
 		void RecordSsjTakeoff(const MovementSegment &segment)
 		{
-			const auto output = this->player->optionService->GetPreferenceInt(SsjPreference);
+			const auto output = GetSsjOutput(this->player);
 			const float speed = this->player->takeoffVelocity.Length2D();
 			if (output == SsjOff || !std::isfinite(speed))
 			{
@@ -726,9 +725,7 @@ namespace
 	{
 		MenuHandle handle {};
 		CPlayerUserId user {-1};
-		int requested = 0;
-		f64 expires = 0.0;
-		f64 runStart = -1.0;
+		TickrateConfirmation confirmation;
 	};
 
 	TickrateMenu g_tickrateMenus[MAXPLAYERS + 1];
@@ -740,18 +737,33 @@ namespace
 		if (state.user != user)
 		{
 			state.user = user;
-			state.requested = 0;
-			state.expires = 0.0;
+			state.confirmation.Clear();
 		}
 		return state;
 	}
 
-	void ChangeTickrate(KZPlayer *player, int rate, bool confirm)
+	void RefreshTickrateMenu(KZPlayer *player, const TickrateMenu &state);
+
+	f64 RefreshExpiredTickrateMenu(int slot, MenuHandle handle)
+	{
+		const auto &state = g_tickrateMenus[slot];
+		if (state.handle == handle)
+		{
+			auto *player = g_pKZPlayerManager->ToPlayer(CPlayerSlot(slot));
+			if (player && player->GetClient() && player->GetClient()->GetUserID() == state.user)
+			{
+				RefreshTickrateMenu(player, state);
+			}
+		}
+		return 0.0;
+	}
+
+	void ChangeTickrate(KZPlayer *player, int rate)
 	{
 		auto &state = MenuState(player);
 		if (PlayerTickrate(player) == rate)
 		{
-			state.requested = 0;
+			state.confirmation.Clear();
 			return;
 		}
 		if (player->pracService->IsInPrac())
@@ -768,20 +780,22 @@ namespace
 				player->languageService->PrintChat(true, false, "BHOP - Start Unavailable");
 				return;
 			}
-			const auto now = g_pKZUtils->GetServerGlobals()->realtime;
-			const auto runStart = SimulationTick(player) - player->timerService->GetTime() / WorldTickInterval;
-			if (state.requested != rate || state.expires < now || state.runStart != runStart || !confirm)
+			const auto *globals = g_pKZUtils->GetServerGlobals();
+			const auto start = player->timerService->GetBhopStartTick();
+			const bool armed = state.confirmation.Pending(rate, start, globals->realtime);
+			if (!state.confirmation.Select(rate, start, globals->realtime, globals->tickcount))
 			{
-				state.requested = rate;
-				state.expires = now + 10.0;
-				state.runStart = runStart;
-				player->languageService->PrintChat(true, false, "BHOP - Confirm Tickrate", rate);
+				if (!armed)
+				{
+					StartTimer<int, MenuHandle>(RefreshExpiredTickrateMenu, player->GetPlayerSlot().Get(), state.handle,
+						TickrateConfirmation::Timeout, false, true);
+				}
 				return;
 			}
 			player->savedRunService->InvalidateCurrent("bhop_tickrate");
 		}
 
-		state.requested = 0;
+		state.confirmation.Clear();
 		if (g_pKZModeManager->SwitchToMode(player, ModeForTickrate(rate), true, false, false))
 		{
 			player->optionService->SetPreferenceInt("bhopTickrate", rate);
@@ -801,13 +815,16 @@ namespace
 		}
 		const int current = PlayerTickrate(player);
 		const char *lang = player->languageService->GetLanguage();
-		const auto title = KZLanguageService::PrepareMessageWithLang(lang, "BHOP - Tickrate Menu", current);
-		g_pMenus->SetTitle(state.handle, title.c_str());
 		const auto now = g_pKZUtils->GetServerGlobals()->realtime;
+		const bool awaiting = player->timerService->GetTimerRunning()
+			&& state.confirmation.Pending(state.confirmation.rate, player->timerService->GetBhopStartTick(), now);
+		const auto title = awaiting ? KZLanguageService::PrepareMessageWithLang(lang, "BHOP - Confirm Tickrate")
+			: KZLanguageService::PrepareMessageWithLang(lang, "BHOP - Tickrate Menu", current);
+		g_pMenus->SetTitle(state.handle, title.c_str());
 		for (int item = 0; item < 2; ++item)
 		{
 			const int rate = item == 0 ? 100 : 128;
-			const bool confirming = state.requested == rate && state.expires >= now && player->timerService->GetTimerRunning();
+			const bool confirming = awaiting && state.confirmation.rate == rate;
 			const auto text = confirming ? KZLanguageService::PrepareMessageWithLang(lang, "BHOP - Stop and Switch", rate) : std::to_string(rate);
 			g_pMenus->SetItemText(state.handle, item, text.c_str());
 			g_pMenus->SetItemDisabled(state.handle, item, rate == current);
@@ -829,7 +846,7 @@ namespace
 		const char *info = g_pMenus->GetItemInfo(handle, item);
 		if (const int rate = info ? ParseTickrate(info) : 0)
 		{
-			ChangeTickrate(player, rate, true);
+			ChangeTickrate(player, rate);
 			RefreshTickrateMenu(player, state);
 		}
 	}
@@ -859,20 +876,9 @@ SCMD(kz_tickrate, SCFL_MODESTYLE)
 	{
 		return true;
 	}
-	if (args->ArgC() > 1)
-	{
-		if (const int rate = ParseTickrate(args->Arg(1)))
-		{
-			ChangeTickrate(player, rate, KZ_STREQI(args->Arg(2), "confirm"));
-			RefreshTickrateMenu(player, MenuState(player));
-			return true;
-		}
-		player->languageService->PrintChat(true, false, "BHOP - Tickrate Usage");
-		return true;
-	}
 	if (!g_pMenus)
 	{
-		player->languageService->PrintChat(true, false, "BHOP - Tickrate Usage");
+		player->languageService->PrintChat(true, false, "BHOP - Tickrate Unavailable");
 		return true;
 	}
 	auto &state = MenuState(player);
@@ -882,15 +888,23 @@ SCMD(kz_tickrate, SCFL_MODESTYLE)
 	}
 	const char *lang = player->languageService->GetLanguage();
 	const auto title = KZLanguageService::PrepareMessageWithLang(lang, "BHOP - Tickrate Menu", current);
-	state.handle = g_pMenus->CreateMenu(MenuType::Default, title.c_str(), &OnTickrateSelected);
+	state.handle = g_pMenus->CreateMenu(MenuType::Html, title.c_str(), &OnTickrateSelected);
 	if (state.handle == kInvalidMenuHandle)
 	{
-		player->languageService->PrintChat(true, false, "BHOP - Tickrate Usage");
+		player->languageService->PrintChat(true, false, "BHOP - Tickrate Unavailable");
 		return true;
 	}
 	g_pMenus->AddItem(state.handle, "100", "100", current == 100);
 	g_pMenus->AddItem(state.handle, "128", "128", current == 128);
+	state.confirmation.Clear();
 	g_pMenus->SetCloseOnSelect(state.handle, false);
+	g_pMenus->SetMenuKey(state.handle, MenuNavAction::Select, MenuButton::Use);
+	g_pMenus->SetMenuEndCallback(state.handle, [](MenuHandle handle, int slot, MenuEndReason) {
+		if (slot >= 0 && slot <= MAXPLAYERS && g_tickrateMenus[slot].handle == handle)
+		{
+			g_tickrateMenus[slot].confirmation.Clear();
+		}
+	});
 	g_pMenus->DisplayMenu(state.handle, player->GetPlayerSlot().Get(), 0);
 	RefreshTickrateMenu(player, state);
 	return true;
@@ -906,9 +920,27 @@ SCMD(kz_bhopdiag, SCFL_MODESTYLE)
 	return true;
 }
 
+namespace
+{
+	void FormatSsjHud(const SsjJump &jump, char *text, size_t size)
+	{
+		V_snprintf(text, size, "#%d  %d  G %.0f%%  S %.0f%%  %d", jump.jump, jump.speed, jump.gain, jump.sync, jump.strafes);
+	}
+}
+
+bool KZ::bhop::GetSsjHudPreview(KZPlayer *player, char *text, size_t size)
+{
+	if (!Enabled() || !(GetSsjOutput(player) & SsjHud))
+	{
+		return false;
+	}
+	FormatSsjHud({6, 650, 2, 59.3f, 96.7f}, text, size);
+	return true;
+}
+
 bool KZ::bhop::GetSsjHud(KZPlayer *viewer, KZPlayer *source, char *text, size_t size)
 {
-	if (viewer != source || !source->IsAlive() || !PlayerTickrate(source) || !(viewer->optionService->GetPreferenceInt(SsjPreference) & SsjHud))
+	if (viewer != source || !source->IsAlive() || !PlayerTickrate(source) || !(GetSsjOutput(viewer) & SsjHud))
 	{
 		return false;
 	}
@@ -917,36 +949,26 @@ bool KZ::bhop::GetSsjHud(KZPlayer *viewer, KZPlayer *source, char *text, size_t 
 	{
 		return false;
 	}
-	V_snprintf(text, size, "#%d  %d  G %.0f%%  S %.0f%%  %d", jump->jump, jump->speed, jump->gain, jump->sync, jump->strafes);
+	FormatSsjHud(*jump, text, size);
 	return true;
 }
 
-SCMD(kz_ssj, SCFL_MODESTYLE)
+int KZ::bhop::GetSsjOutput(KZPlayer *player)
 {
-	KZPlayer *player = g_pKZPlayerManager->ToPlayer(controller);
-	if (!PlayerTickrate(player) || !player->GetClient())
+	const auto value = player->optionService->GetPreferenceInt(SsjPreference);
+	return value >= SsjOff && value <= SsjBoth ? static_cast<int>(value) : SsjOff;
+}
+
+void KZ::bhop::SetSsjOutput(KZPlayer *player, int output)
+{
+	if (!PlayerTickrate(player) || output < SsjOff || output > SsjBoth)
 	{
-		return true;
+		return;
 	}
-	const auto current = player->optionService->GetPreferenceInt(SsjPreference);
-	const char *arg = args->Arg(1);
-	int output = current ? SsjOff : SsjChat;
-	if (args->ArgC() > 1)
-	{
-		const auto it = std::find_if(SsjOutputNames.begin(), SsjOutputNames.end(), [arg](const char *name) { return KZ_STREQI(arg, name); });
-		if (it == SsjOutputNames.end() || args->ArgC() != 2)
-		{
-			player->languageService->PrintChat(true, false, "BHOP - SSJ Usage");
-			return true;
-		}
-		output = static_cast<int>(it - SsjOutputNames.begin());
-	}
+	const int previous = GetSsjOutput(player);
 	player->optionService->SetPreferenceInt(SsjPreference, output);
-	if (output == SsjOff || current == SsjOff)
+	if (output == SsjOff || previous == SsjOff)
 	{
 		static_cast<BhopMode *>(player->modeService)->ResetSsj();
 	}
-	constexpr const char *phrases[] = {"BHOP - SSJ Off", "BHOP - SSJ Chat", "BHOP - SSJ HUD", "BHOP - SSJ Both"};
-	player->languageService->PrintChat(true, false, phrases[output]);
-	return true;
 }

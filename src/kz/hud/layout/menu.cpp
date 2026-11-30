@@ -49,6 +49,7 @@
 #include "kz/option/menu/model.h"
 #include "kz/language/kz_language.h"
 #include "kz/mode/kz_mode.h"
+#include "kz/mode/kz_bhop.h"
 #include "kz/spec/kz_spec.h" // GetSpectatedPlayer — цель мимикрии (подпись в окне) и reason инварианта
 #include "sdk/entity/ccscustomhudlayout.h"
 #include "entitykeyvalues.h"
@@ -206,7 +207,7 @@ static const MenuLayoutTab s_menuLayout[] = {
 	}},
 	{KZ_MENU_HUD_CATEGORY, {
 		{KZ_MENU_HUD_GENERAL_SUB, {
-			{NULL, {"HUD - Menu Label HudType", "HUD - Menu Label CompactPanel", "HUD - Menu Label MhudOnHiddenHud"}},
+			{NULL, {"HUD - Menu Label HudType", "HUD - Menu Label CompactPanel", "HUD - Menu Label MhudOnHiddenHud", "BHOP - SSJ Settings"}},
 			{NULL, {KZ_MENU_RESET_ALL_PHRASE}}}},
 		{"Options - Sub Spectate", {{NULL, {"HUD - Menu Label MimicSpec", "HUD Share - Menu Label Take"}}}},
 		{"HUD - Menu Cat ReplayMenu", {{NULL, {"HUD - Menu Label ReplayMenuScale", "HUD - Menu Label ReplayMenuPosX", "HUD - Menu Label ReplayMenuPosY"}}}},
@@ -342,6 +343,10 @@ static_function const std::vector<MenuTabRows> &GetMenuLayout()
 	built = true;
 	for (const MenuLayoutTab &tabDef : s_menuLayout)
 	{
+		if (KZ::bhop::Enabled() && KZ_STREQI(tabDef.phraseKey, "Options - Menu Cat Jumpstats"))
+		{
+			continue;
+		}
 		MenuTabRows tab;
 		tab.phraseKey = tabDef.phraseKey;
 		for (const MenuLayoutSub &subDef : tabDef.subs)
@@ -357,7 +362,7 @@ static_function const std::vector<MenuTabRows> &GetMenuLayout()
 				std::vector<const KZOptItem *> items;
 				for (const char *key : groupDef.items)
 				{
-					if (!key)
+					if (!key || (!KZ::bhop::Enabled() && KZ_STREQI(key, "BHOP - SSJ Settings")))
 					{
 						continue;
 					}
@@ -2168,9 +2173,10 @@ static_function void FindMenuTab(const char *categoryKey, i32 &tab, i32 &sub)
 		return;
 	}
 	// Ключ главной вкладки (KZ_MENU_HUD_CATEGORY у !hud) — сразу её первый подраздел.
-	for (i32 t = 0; t < (i32)(sizeof(s_menuLayout) / sizeof(s_menuLayout[0])); t++)
+	const auto &tabs = GetMenuLayout();
+	for (i32 t = 0; t < (i32)tabs.size(); t++)
 	{
-		if (s_menuLayout[t].phraseKey && V_strcmp(s_menuLayout[t].phraseKey, categoryKey) == 0)
+		if (tabs[t].phraseKey && V_strcmp(tabs[t].phraseKey, categoryKey) == 0)
 		{
 			tab = t;
 			return;
@@ -2198,7 +2204,6 @@ static_function void FindMenuTab(const char *categoryKey, i32 &tab, i32 &sub)
 	{
 		return;
 	}
-	const std::vector<MenuTabRows> &tabs = GetMenuLayout();
 	for (i32 t = 0; t < (i32)tabs.size(); t++)
 	{
 		for (i32 u = 0; u < (i32)tabs[t].subs.size(); u++)

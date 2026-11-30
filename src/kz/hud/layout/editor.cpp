@@ -35,6 +35,7 @@
 #include "kz/option/menu/model.h"
 #include "kz/language/kz_language.h"
 #include "kz/mode/kz_mode.h"
+#include "kz/mode/kz_bhop.h"
 #include "kz/style/kz_style.h"
 #include "sdk/entity/ccscustomhudlayout.h"
 #include "utils/utils.h"
@@ -424,6 +425,7 @@ void KZHUDService::RenderEditor()
 
 	// has-sel — клик по сетке что-то сделает (подсветка ячейки, линия, подпись); dock-l — сторона дока.
 	const i32 sel = this->editorSelected;
+	const bool bhop = KZ::bhop::Enabled();
 	const bool showQuickMenu = KZ::quickmenu::CanEditTab();
 	const bool quickMenuSelected = showQuickMenu && sel == EDITOR_QUICKMENU;
 	const bool isElement = IsEditorElement(sel);
@@ -468,7 +470,7 @@ void KZHUDService::RenderEditor()
 	// (el10..el13): разметка прячет новые строки от старых KZ, снимаем здесь.
 	for (i32 i = 0; i < KZ_EDITOR_LIST_ROWS; i++)
 	{
-		this->SetMenuBoolClass(layout, ElPanel(i), "hidden", this->menuApplied.elHidden[i], false);
+		this->SetMenuBoolClass(layout, ElPanel(i), "hidden", this->menuApplied.elHidden[i], bhop && i >= KZ_BADGE_FIRST);
 		this->SetMenuBoolClass(layout, ElPanel(i), "sel", this->menuApplied.elSel[i], i == this->editorSelected);
 	}
 
@@ -530,9 +532,10 @@ void KZHUDService::RenderEditor()
 			this->SetMenuBoolClass(layout, "ep_outline", "on", this->menuApplied.epOutline, el.outline);
 		}
 		this->SetMenuBoolClass(layout, "ep_drow", "hidden", this->menuApplied.epDrowHidden, sel != (i32)LayoutElement::Timer);
+		const bool extraColors = isElement && !(bhop && (sel == (i32)LayoutElement::Speed || sel == (i32)LayoutElement::Prespeed));
 		for (i32 k = 0; k < 3; k++)
 		{
-			const EditorExtraColorDef *xc = isElement && EDITOR_EXTRA_COLORS[sel][k].prefKey ? &EDITOR_EXTRA_COLORS[sel][k] : NULL;
+			const EditorExtraColorDef *xc = extraColors && EDITOR_EXTRA_COLORS[sel][k].prefKey ? &EDITOR_EXTRA_COLORS[sel][k] : NULL;
 			if (xc)
 			{
 				this->SetMenuVar(layout, "edit_props", EDITOR_XROW_VARS[k], phrase(xc->phraseKey).c_str());
@@ -653,12 +656,18 @@ void KZHUDService::RenderEditorReplica(CCSCustomHudLayout *layout, bool tickOnly
 
 	apply(LayoutElement::Speed, true, prefs.speedPrecise ? "327.00" : "327", prefs.speed);
 	const char *prespeed = prefs.prespeedBrackets ? (prefs.prespeedPrecise ? "(291.00)" : "(291)") : (prefs.prespeedPrecise ? "291.00" : "291");
+	char ssjSample[96];
+	if (KZ::bhop::GetSsjHudPreview(this->player, ssjSample, sizeof(ssjSample)))
+	{
+		prespeed = ssjSample;
+	}
 	apply(LayoutElement::Prespeed, true, prespeed, prefs.prespeed);
 	// Плейсхолдер бейджей: горят PERF, CJ и JOF 1.4 — перф/джамбаг, присед и край видны сразу. JB
 	// с PERF одновременно не горит, но выбранный JB показываем вместо PERF — иначе его не видно.
 	{
 		const bool jbSel = this->editorSelected == (i32)LayoutElement::BadgeJb;
-		const bool indLit[KZ_JUMP_BADGES] = {!jbSel, jbSel, true, true};
+		const bool kz = !KZ::bhop::Enabled();
+		const bool indLit[KZ_JUMP_BADGES] = {kz && !jbSel, kz && jbSel, kz, kz};
 		this->ApplyJumpIndicators(layout, "x_", this->editorExtra, prefs, prefs.elements[(i32)LayoutElement::Prespeed].enabled, indLit,
 								  KZ_EDITOR_JOF_PLACEHOLDER);
 		for (i32 b = 0; b < KZ_JUMP_BADGES; b++)
@@ -990,7 +999,8 @@ bool KZHUDService::HandleEditorClick(const char *id)
 		}
 		return true;
 	}
-	for (i32 e = 0; e < (i32)LayoutElement::Count; e++)
+	const i32 editableCount = KZ::bhop::Enabled() ? KZ_BADGE_FIRST : (i32)LayoutElement::Count;
+	for (i32 e = 0; e < editableCount; e++)
 	{
 		if (!V_strcmp(id, EDITOR_REPLICA[e].buttonId))
 		{
@@ -1010,7 +1020,7 @@ bool KZHUDService::HandleEditorClick(const char *id)
 	{
 		char *end = NULL;
 		const i32 i = (i32)strtol(id + 2, &end, 10);
-		if (*end == '\0' && i >= 0 && i < KZ_EDITOR_LIST_ROWS)
+		if (*end == '\0' && i >= 0 && i < KZ_EDITOR_LIST_ROWS && i < editableCount)
 		{
 			if (id[1] == 'l')
 			{
