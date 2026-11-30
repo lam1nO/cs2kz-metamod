@@ -12,6 +12,7 @@
 #include "utils/logging.h"
 #include "cs2kz.h"
 
+#include "kz/mode/kz_bhop.h"
 #include "tier0/memdbgon.h"
 
 // SetHasClass/SetDialogVariableString возвращают false, когда уже упёрлись в
@@ -25,7 +26,7 @@ void LogHudInternFailure(KZPlayer *player, const char *panelId, const char *clas
 }
 
 // clang-format off
-extern const LayoutElementDef LAYOUT_ELEMENTS[(i32)LayoutElement::Count] =
+static const LayoutElementDef LAYOUT_ELEMENTS[(i32)LayoutElement::Count] =
 {
 	{"mhud_timer",      "mhud_timer_row",  "timer",      "hudTimer",      "mhudTimerX",      "mhudTimerY",      "mhudTimerSize",      "mhudTimerFont",      "mhudTimerOutline",      "mhudTimerOpacity",      LAYOUT_DEF_TIMER_X,      LAYOUT_DEF_TIMER_Y,      LAYOUT_DEF_TIMER_SIZE,      true, LAYOUT_DEFAULT_FONT},
 	{"mhud_speed",      "mhud_speed",      "speed",      "hudSpeed",      "mhudSpeedX",      "mhudSpeedY",      "mhudSpeedSize",      "mhudSpeedFont",      "mhudSpeedOutline",      "mhudSpeedOpacity",      LAYOUT_DEF_SPEED_X,      LAYOUT_DEF_SPEED_Y,      LAYOUT_DEF_SPEED_SIZE,      true, LAYOUT_DEFAULT_FONT},
@@ -52,6 +53,32 @@ extern const LayoutElementDef LAYOUT_ELEMENTS[(i32)LayoutElement::Count] =
 	{"mhud_b_jof",      "mhud_b_jof",      "b_jof",      "hudBadgeJof",   "mhudBadgeJofX",   "mhudBadgeJofY",   "mhudBadgeJofSize",   "mhudBadgeJofFont",   "mhudBadgeJofOutline",   "mhudBadgeJofOpacity",   LAYOUT_DEF_BADGE_JOF_X,  LAYOUT_DEF_BADGE_Y,      LAYOUT_DEF_BADGE_SIZE,      true, LAYOUT_DEFAULT_FONT},
 };
 // clang-format on
+
+// The shared Workshop layout uses this label slot for each mode's secondary status.
+const LayoutElementDef &GetLayoutElementDef(LayoutElement element)
+{
+	static const LayoutElementDef tickrate {
+		"mhud_checkpoint", "mhud_checkpoint", "checkpoint", "hudBhopTickrate",
+		"mhudBhopTickrateX", "mhudBhopTickrateY", "mhudBhopTickrateSize", "mhudBhopTickrateFont",
+		"mhudBhopTickrateOutline", "mhudBhopTickrateOpacity", 0, 41, 16, true, LAYOUT_DEFAULT_FONT
+	};
+	if (element == LayoutElement::Checkpoint && KZ::bhop::Enabled())
+	{
+		return tickrate;
+	}
+	return LAYOUT_ELEMENTS[static_cast<i32>(element)];
+}
+
+bool IsLayoutElementAvailable(LayoutElement element)
+{
+	return !KZ::bhop::Enabled()
+		|| (static_cast<i32>(element) < KZ_BADGE_FIRST && element != LayoutElement::ShowPos && element != LayoutElement::RunType);
+}
+
+const char *GetCheckpointSlotColorKey()
+{
+	return KZ::bhop::Enabled() ? "mhudBhopTickrateColor" : "mhudCheckpointColor";
+}
 
 const char *const BADGE_ATTACH_KEYS[KZ_JUMP_BADGES] = {"mhudBadgePerfAttach", "mhudBadgeJbAttach", "mhudBadgeCjAttach", "mhudBadgeJofAttach"};
 const char *const BADGE_COLOR_KEYS[KZ_JUMP_BADGES] = {"mhudBadgePerfColor", "mhudBadgeJbColor", "mhudBadgeCjColor", "mhudBadgeJofColor"};
@@ -134,7 +161,7 @@ void KZHUDService::SetLayoutBoolClass(CCSCustomHudLayout *layout, const char *pa
 
 void KZHUDService::UpdateLayoutElement(CCSCustomHudLayout *layout, LayoutElement element, bool show, const char *text, const Color &color, bool force)
 {
-	const LayoutElementDef &def = LAYOUT_ELEMENTS[(i32)element];
+	const LayoutElementDef &def = GetLayoutElementDef(element);
 	// Кегль на строку — только таймеру и престрейфу (отзыв 5): у «Прогресса» posPanelId тоже
 	// свой, но его строке кегль не нужен — подпись и полоса пишутся отдельно.
 	const bool sizeRow = element == LayoutElement::Timer || element == LayoutElement::Prespeed;

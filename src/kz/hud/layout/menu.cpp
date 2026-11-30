@@ -207,7 +207,7 @@ static const MenuLayoutTab s_menuLayout[] = {
 	}},
 	{KZ_MENU_HUD_CATEGORY, {
 		{KZ_MENU_HUD_GENERAL_SUB, {
-			{NULL, {"HUD - Menu Label HudType", "HUD - Menu Label CompactPanel", "HUD - Menu Label MhudOnHiddenHud", "BHOP - SSJ Settings"}},
+			{NULL, {"HUD - Menu Label HudType", "HUD - Menu Label CompactPanel", "HUD - Menu Label MhudOnHiddenHud"}},
 			{NULL, {KZ_MENU_RESET_ALL_PHRASE}}}},
 		{"Options - Sub Spectate", {{NULL, {"HUD - Menu Label MimicSpec", "HUD Share - Menu Label Take"}}}},
 		{"HUD - Menu Cat ReplayMenu", {{NULL, {"HUD - Menu Label ReplayMenuScale", "HUD - Menu Label ReplayMenuPosX", "HUD - Menu Label ReplayMenuPosY"}}}},
@@ -215,7 +215,7 @@ static const MenuLayoutTab s_menuLayout[] = {
 	}},
 	{"Options - Tab SoundChat", {
 		{"Options - Menu Cat Sound", {{NULL, {"Options - Menu Label CheckpointSound", "Options - Menu Label TeleportSound", "Options - Menu Label TimerStopSound", "Options - Menu Label RecordVolume"}}}},
-		{"Options - Menu Cat Messages", {{NULL, {"Options - Menu Label CheckpointMessage", "Options - Menu Label MissedTime"}}}},
+		{"Options - Menu Cat Messages", {{NULL, {"Options - Menu Label CheckpointMessage", "Options - Menu Label MissedTime", "BHOP - SSJ Settings"}}}},
 	}},
 	{"Options - Menu Cat Jumpstats", {
 		{"Options - Sub JsChat", {{NULL, {"Jumpstats - Menu Label Reporting", "Jumpstats - Menu Label Always", "Jumpstats - Menu Label MinTier", "Jumpstats - Menu Label Failstats", "Jumpstats - Menu Label ExtendedChatStats"}}}},

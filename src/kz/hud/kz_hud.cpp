@@ -944,12 +944,12 @@ std::string KZHUDService::BuildVersionCHud(KZPlayer *dataSource, bool suppressSp
 	bool showKeys = compact ? false : (masterMode ? (this->IsMHUDKeysEnabled() && !suppressKeys) : !suppressKeys);
 	bool showExtra = !compact;
 	// showpos — тумблер получателя (this->player), данные наблюдаемого.
-	bool showPos = !compact && this->player->optionService->GetPreferenceBool("showPos", false);
+	bool showPos = !KZ::bhop::Enabled() && !compact && this->player->optionService->GetPreferenceBool("showPos", false);
 	// CP/TP — нижняя строка панели (гейт hudCpTp получателя). Компакт её НЕ убирает: у элемента
 	// свой тумблер, и в прежней нижней панели он тоже переживал компакт. Без ветки masterMode
 	// (в отличие от соседей выше): suppress-флага у CP/TP нет и быть не может — particle-MHUD
 	// такого элемента не рисует, дублировать нечего, поэтому тумблер действует всегда.
-	bool showCpTp = kz_hud_cptp_in_panel.Get() && this->IsMHUDCpTpEnabled();
+	bool showCpTp = !KZ::bhop::Enabled() && kz_hud_cptp_in_panel.Get() && this->IsMHUDCpTpEnabled();
 
 	// Типографика (иерархия): таймер — TimerFontClass(), скорость — SpeedFontClass() (оба через
 	// cvar kz_hud_panel_headline, дефолт KZ_HUD_FS_HEADLINE), вторичная инфа (PB/WR, CP/TP,
@@ -1028,7 +1028,7 @@ std::string KZHUDService::BuildVersionCHud(KZPlayer *dataSource, bool suppressSp
 			{
 				char up[8];
 				GetModeTagUpper(dataSource, up, sizeof(up));
-				if (up[0])
+				if (up[0] && !KZ::bhop::Enabled())
 				{
 					char mt[128];
 					V_snprintf(mt, sizeof(mt), "&#160;&#160;<font class='" KZ_HUD_FS_SECONDARY "'><font color='" KZ_HUD_C_MUTED "'>%s</font></font>", up);
@@ -1054,7 +1054,7 @@ std::string KZHUDService::BuildVersionCHud(KZPlayer *dataSource, bool suppressSp
 			// (см. KZTimerService::GetCurrentTimeType: GetTeleportCount() == 0 -> PRO).
 			std::string proNubTag;
 			int leftVisChars = 0;
-			if ((tRunning || inPrac) && !isReplay && dataSource->checkpointService)
+			if ((inPrac || (tRunning && !KZ::bhop::Enabled())) && !isReplay && dataSource->checkpointService)
 			{
 				const char *pnColor;
 				const char *pnText;
@@ -1181,7 +1181,7 @@ std::string KZHUDService::BuildVersionCHud(KZPlayer *dataSource, bool suppressSp
 		}
 	}
 
-	if (const int rate = KZ::bhop::PlayerTickrate(dataSource))
+	if (const int rate = KZ::bhop::PlayerTickrate(dataSource); rate && this->IsLayoutElementEnabled(LayoutElement::Checkpoint))
 	{
 		V_snprintf(buf, sizeof(buf), "<font class='" KZ_HUD_FS_SECONDARY "'>Tickrate: <font color='" KZ_HUD_C_CYAN "'>%d</font></font>", rate);
 		addLine(buf);
@@ -1198,7 +1198,10 @@ std::string KZHUDService::BuildVersionCHud(KZPlayer *dataSource, bool suppressSp
 	// сразу при заходе, не дожидаясь входа в старт-зону. Только для живого игрока (не реплей).
 	// Тумблер проверяем ДО фолбэка: GetCourseByCyberNumber — линейный поиск по всем курсам,
 	// а строится худ каждый тик — при выключенной строке PB/WR платить за него незачем.
-	const bool showPbWr = this->IsMHUDPbWrEnabled();
+	const bool bhop = KZ::bhop::Enabled();
+	const bool showPb = !bhop || this->GetLayoutPrefs().pbNub;
+	const bool showWr = !bhop || this->GetLayoutPrefs().wrNub;
+	const bool showPbWr = this->IsMHUDPbWrEnabled() && (showPb || showWr);
 	const KZCourseDescriptor *pbwrCourse = course;
 	if (!pbwrCourse && showPbWr && showExtra && !isReplay)
 	{
@@ -1233,8 +1236,8 @@ std::string KZHUDService::BuildVersionCHud(KZPlayer *dataSource, bool suppressSp
 		const char *timePlaceholder = "--:--.--";
 
 		f64 pbTime = 0.0, wrTime = 0.0;
-		bool hasPB = dataSource->timerService->GetHudPBTime(pbTime, pbwrCourse);
-		bool hasWR = dataSource->timerService->GetHudWorldRecordTime(wrTime, pbwrCourse);
+		const bool hasPB = showPb && dataSource->timerService->GetHudPBTime(pbTime, pbwrCourse);
+		const bool hasWR = showWr && dataSource->timerService->GetHudWorldRecordTime(wrTime, pbwrCourse);
 
 		// Ячейка значения: <font color>text</font> без паддинга (ширину держит формат/плейсхолдер).
 		auto cell = [&](const char *color, const char *text) -> std::string
@@ -1265,11 +1268,19 @@ std::string KZHUDService::BuildVersionCHud(KZPlayer *dataSource, bool suppressSp
 		{
 			wrVal = cell(KZ_HUD_C_DIM, timePlaceholder);
 		}
-		V_snprintf(buf, sizeof(buf),
-				   "<font class='" KZ_HUD_FS_SECONDARY "'><font color='" KZ_HUD_C_DIM "'>||&#160;</font><font color='" KZ_HUD_C_WHITE "'>PB</font>&#160;%s"
-				   "<font color='" KZ_HUD_C_DIM "'>&#160;||&#160;</font><font color='" KZ_HUD_C_WHITE "'>WR</font>&#160;%s"
-				   "<font color='" KZ_HUD_C_DIM "'>&#160;||</font></font>",
-				   pbVal.c_str(), wrVal.c_str());
+		if (showPb && showWr)
+		{
+			V_snprintf(buf, sizeof(buf),
+					   "<font class='" KZ_HUD_FS_SECONDARY "'><font color='" KZ_HUD_C_DIM "'>||&#160;</font><font color='" KZ_HUD_C_WHITE "'>PB</font>&#160;%s"
+					   "<font color='" KZ_HUD_C_DIM "'>&#160;||&#160;</font><font color='" KZ_HUD_C_WHITE "'>WR</font>&#160;%s"
+					   "<font color='" KZ_HUD_C_DIM "'>&#160;||</font></font>",
+					   pbVal.c_str(), wrVal.c_str());
+		}
+		else
+		{
+			V_snprintf(buf, sizeof(buf), "<font class='" KZ_HUD_FS_SECONDARY "'>%s&#160;%s</font>",
+					   showPb ? "PB" : "WR", showPb ? pbVal.c_str() : wrVal.c_str());
+		}
 		addLine(buf);
 	}
 
@@ -1690,7 +1701,7 @@ void KZHUDService::ComputeBottomState(KZPlayer *player, KZPlayer *target, Bottom
 
 	// Гейт на checkpointService — как в панельном пути (BuildVersionCHud) и в блоке PRO/NUB:
 	// у реплей-бота данные идут из реплей-системы, у живого игрока сервис обязан быть.
-	if (cfg->IsMHUDCpTpEnabled() && (isReplay || player->checkpointService))
+	if (!KZ::bhop::Enabled() && cfg->IsMHUDCpTpEnabled() && (isReplay || player->checkpointService))
 	{
 		out.showCpTp = true;
 		out.cp = isReplay ? KZ::replaysystem::GetCurrentCpIndex() : player->checkpointService->GetCurrentCpIndex();

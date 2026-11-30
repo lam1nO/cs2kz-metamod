@@ -91,7 +91,7 @@ void KZHUDService::ApplyHudDefaults()
 		// читаются Float, прозрачность — Int (см. layout/prefs.cpp).
 		for (i32 e = 0; e < (i32)LayoutElement::Count; e++)
 		{
-			const LayoutElementDef &def = LAYOUT_ELEMENTS[e];
+			const LayoutElementDef &def = GetLayoutElementDef((LayoutElement)e);
 			// Дефолт тумблера — поэлементный (def.enabledDefault; с 28.09 все включены), и одноразовая
 			// перезапись оформления ставит ровно его (тот же ответ дают
 			// RefreshLayoutPrefs и пункт меню).
@@ -167,7 +167,7 @@ void KZHUDService::ApplyHudDefaults()
 			{"mhudKeysOverlapColor", &MHUD_DEF_KEYS_OVERLAP_COLOR},
 			{"mhudKeysPressedColor", &MHUD_DEF_KEYS_PRESSED_COLOR},
 			{"mhudKeysOverlapGlowColor", &MHUD_DEF_KEYS_OVERLAP_GLOW_COLOR},
-			{"mhudCheckpointColor", &MHUD_DEF_BASE_COLOR},
+			{GetCheckpointSlotColorKey(), &MHUD_DEF_BASE_COLOR},
 			{"mhudDeltaAheadColor", &MHUD_DEF_DELTA_AHEAD_COLOR},
 			{"mhudDeltaBehindColor", &MHUD_DEF_DELTA_BEHIND_COLOR},
 			{"mhudPbWrColor", &MHUD_DEF_BASE_COLOR},
@@ -265,14 +265,14 @@ void KZHUDService::ApplyHudDefaultsRev2(i32 &written)
 	// Общие 7 ключей элемента против ревизии 1 (тумблер, X/Y, размер, шрифт, обводка, прозрачность).
 	const auto untouched = [&](LayoutElement e)
 	{
-		const LayoutElementDef &def = LAYOUT_ELEMENTS[(i32)e];
+		const LayoutElementDef &def = GetLayoutElementDef(e);
 		const Rev1Element &r = HUD_REV1[(i32)e];
 		return beq(def.enabledKey, true) && feq(def.xKey, r.x) && feq(def.yKey, r.y) && feq(def.sizeKey, r.size) && seq(def.fontKey, r.font)
 			   && beq(def.outlineKey, false) && ieq(def.opacityKey, 100);
 	};
 	const auto writeElement = [&](LayoutElement e)
 	{
-		const LayoutElementDef &def = LAYOUT_ELEMENTS[(i32)e];
+		const LayoutElementDef &def = GetLayoutElementDef(e);
 		opts->SetPreferenceBool(def.enabledKey, def.enabledDefault);
 		opts->SetPreferenceFloat(def.xKey, (f64)def.xDefault);
 		opts->SetPreferenceFloat(def.yKey, (f64)def.yDefault);
@@ -320,7 +320,7 @@ void KZHUDService::ApplyHudDefaultsRev2(i32 &written)
 		const LayoutElement redesigned[] = {LayoutElement::LeadProgress, LayoutElement::PbWr, LayoutElement::Course, LayoutElement::RunType};
 		for (LayoutElement e : redesigned)
 		{
-			const LayoutElementDef &def = LAYOUT_ELEMENTS[(i32)e];
+			const LayoutElementDef &def = GetLayoutElementDef((LayoutElement)e);
 			const Rev1Element &r = HUD_REV1[(i32)e];
 			const bool progress = e == LayoutElement::LeadProgress;
 			opts->SetPreferenceBool(def.enabledKey, true);
@@ -394,7 +394,7 @@ void KZHUDService::ApplyHudDefaultsRev3(i32 &written)
 	{
 		KZOptionService::BatchScope batch(opts);
 
-		const LayoutElementDef &progress = LAYOUT_ELEMENTS[(i32)LayoutElement::LeadProgress];
+		const LayoutElementDef &progress = GetLayoutElementDef(LayoutElement::LeadProgress);
 		if (feq(progress.xKey, HUD_REV2_LEADPROGRESS_X) && feq(progress.yKey, HUD_REV2_LEADPROGRESS_Y))
 		{
 			opts->SetPreferenceFloat(progress.xKey, (f64)LAYOUT_DEF_LEADPROGRESS_X);
@@ -415,7 +415,7 @@ void KZHUDService::ApplyHudDefaultsRev3(i32 &written)
 		};
 		for (const auto &it : kSizes)
 		{
-			const char *key = LAYOUT_ELEMENTS[(i32)it.element].sizeKey;
+			const char *key = GetLayoutElementDef(it.element).sizeKey;
 			if (feq(key, it.oldSize))
 			{
 				opts->SetPreferenceFloat(key, it.newSize);
@@ -450,7 +450,7 @@ void KZHUDService::ApplyHudDefaultsRev4(i32 &written)
 		KZOptionService::BatchScope batch(opts);
 		opts->SetPreferenceInt("rpmenuScale", RPMENU_DEF_SCALE);
 		written++;
-		const LayoutElementDef &progress = LAYOUT_ELEMENTS[(i32)LayoutElement::LeadProgress];
+		const LayoutElementDef &progress = GetLayoutElementDef(LayoutElement::LeadProgress);
 		constexpr f64 HUD_REV3_LEADPROGRESS_X = -43, HUD_REV3_LEADPROGRESS_Y = -4; // дефолт ревизии 3
 		if (feq(progress.xKey, HUD_REV3_LEADPROGRESS_X) && feq(progress.yKey, HUD_REV3_LEADPROGRESS_Y))
 		{

@@ -26,7 +26,6 @@ namespace
 	using namespace KZ::bhop;
 
 	CConVarRef<f32> bhopStopSpeed("sv_stopspeed");
-	enum SsjOutput { SsjOff = 0, SsjChat = 1, SsjHud = 2, SsjBoth = SsjChat | SsjHud };
 
 	// Initial Auto rules for activation on the BHop canary. Collisions, gravity
 	// and ground movement still run in Source 2.
@@ -369,7 +368,9 @@ namespace
 			if (this->ssj.Last().jump)
 			{
 				const float projection = move->m_vecVelocity.x * wishdir.x + move->m_vecVelocity.y * wishdir.y;
-				this->ssj.Sample(window, wishspeed, projection, move->m_flForwardMove, move->m_flSideMove);
+				const float speed = std::hypot(move->m_vecVelocity.x, move->m_vecVelocity.y);
+				this->ssj.Sample(window, wishspeed, projection, move->m_flForwardMove, move->m_flSideMove,
+					speed, yaw + correction);
 			}
 			if (this->traceRemaining > 0)
 			{
@@ -515,10 +516,6 @@ namespace
 			this->withinWalkStep = false;
 		}
 
-		const SsjJump *GetSsjJump()
-		{
-			return this->ssj.Last().jump && this->HasSsjPawn() ? &this->ssj.Last() : nullptr;
-		}
 		void ResetSsj()
 		{
 			this->ssj.Reset();
@@ -550,30 +547,41 @@ namespace
 
 		void RecordSsjTakeoff(const MovementSegment &segment)
 		{
-			const auto output = GetSsjOutput(this->player);
 			const float speed = this->player->takeoffVelocity.Length2D();
-			if (output == SsjOff || !std::isfinite(speed))
+			if (!SsjChatEnabled(this->player) || !std::isfinite(speed))
 			{
 				this->ResetSsj();
 				return;
 			}
 			this->ssjPawn = this->player->GetPlayerPawn()->GetRefEHandle();
 			const double landing = std::exchange(this->ssjLanding, -1.0);
+			const double takeoffTick = segment.tick + segment.start;
 			const bool chained = SsjLinkedTakeoff(landing, Grid::ObservedTime(segment.tick, segment.start));
 			const auto &jump = this->ssj.Takeoff(speed, chained);
-			if (!(output & SsjChat))
-			{
-				return;
-			}
+			auto *timer = this->player->timerService;
+			const double startTick = timer->GetBhopStartTick();
 			if (jump.jump == 1)
 			{
-				this->player->languageService->PrintChat(true, false, "BHOP - SSJ Prespeed", jump.speed);
-				return;
+				this->PrintSsj("BHOP - SSJ Prespeed", jump.speed);
 			}
-			auto *timer = this->player->timerService;
-			const auto time = timer->GetTimerRunning() ? utils::FormatTime(timer->GetTime()) : CUtlString("—");
-			this->player->languageService->PrintChat(true, false, "BHOP - SSJ Jump", jump.jump, jump.speed,
-				jump.gain, jump.sync, jump.strafes, time.Get());
+			if (timer->GetTimerRunning() && startTick >= 0.0 && startTick != this->ssjFirstJumpRun)
+			{
+				this->ssjFirstJumpRun = startTick;
+				const double elapsed = std::max(0.0, ElapsedSeconds(startTick, takeoffTick));
+				this->PrintSsj("BHOP - SSJ First Jump Tick", SsjFirstJumpTick(elapsed, this->rate));
+			}
+			if (jump.jump >= 2)
+			{
+				const auto time = timer->GetTimerRunning() ? utils::FormatTime(timer->GetTime()) : CUtlString("—");
+				this->PrintSsj("BHOP - SSJ Jump", jump.jump, jump.speed, jump.gain, jump.sync, jump.strafes, jump.strafeScore, time.Get());
+			}
+		}
+
+		template<typename... Args>
+		void PrintSsj(const char *phrase, Args &&...args)
+		{
+			const auto text = this->player->languageService->PrepareMessage(phrase, args...);
+			this->player->PrintChat(false, false, " %s", text.c_str());
 		}
 
 		MovementSegment GetSegment() const
@@ -662,6 +670,7 @@ namespace
 		SsjSeries ssj;
 		CEntityHandle ssjPawn {};
 		double ssjLanding = -1.0;
+		double ssjFirstJumpRun = -1.0;
 		CEntityHandle yawPawn {};
 		u32 lastConsumedAngleChange = 0;
 		CEntityHandle landingPawn {};
@@ -920,54 +929,20 @@ SCMD(kz_bhopdiag, SCFL_MODESTYLE)
 	return true;
 }
 
-namespace
+bool KZ::bhop::SsjChatEnabled(KZPlayer *player)
 {
-	void FormatSsjHud(const SsjJump &jump, char *text, size_t size)
-	{
-		V_snprintf(text, size, "#%d  %d  G %.0f%%  S %.0f%%  %d", jump.jump, jump.speed, jump.gain, jump.sync, jump.strafes);
-	}
+	return SsjChatPreferenceEnabled(player->optionService->GetPreferenceInt(SsjPreference));
 }
 
-bool KZ::bhop::GetSsjHudPreview(KZPlayer *player, char *text, size_t size)
+void KZ::bhop::SetSsjChatEnabled(KZPlayer *player, bool enabled)
 {
-	if (!Enabled() || !(GetSsjOutput(player) & SsjHud))
-	{
-		return false;
-	}
-	FormatSsjHud({6, 650, 2, 59.3f, 96.7f}, text, size);
-	return true;
-}
-
-bool KZ::bhop::GetSsjHud(KZPlayer *viewer, KZPlayer *source, char *text, size_t size)
-{
-	if (viewer != source || !source->IsAlive() || !PlayerTickrate(source) || !(GetSsjOutput(viewer) & SsjHud))
-	{
-		return false;
-	}
-	const auto *jump = static_cast<BhopMode *>(source->modeService)->GetSsjJump();
-	if (!jump || jump->jump < 2)
-	{
-		return false;
-	}
-	FormatSsjHud(*jump, text, size);
-	return true;
-}
-
-int KZ::bhop::GetSsjOutput(KZPlayer *player)
-{
-	const auto value = player->optionService->GetPreferenceInt(SsjPreference);
-	return value >= SsjOff && value <= SsjBoth ? static_cast<int>(value) : SsjOff;
-}
-
-void KZ::bhop::SetSsjOutput(KZPlayer *player, int output)
-{
-	if (!PlayerTickrate(player) || output < SsjOff || output > SsjBoth)
+	if (!PlayerTickrate(player))
 	{
 		return;
 	}
-	const int previous = GetSsjOutput(player);
-	player->optionService->SetPreferenceInt(SsjPreference, output);
-	if (output == SsjOff || previous == SsjOff)
+	const bool previous = SsjChatEnabled(player);
+	player->optionService->SetPreferenceInt(SsjPreference, enabled ? 1 : 0);
+	if (previous != enabled)
 	{
 		static_cast<BhopMode *>(player->modeService)->ResetSsj();
 	}

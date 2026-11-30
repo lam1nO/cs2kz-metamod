@@ -26,6 +26,7 @@
 #include "kz/quiet/kz_quiet.h"
 #include "kz/timer/kz_timer.h"
 #include "kz/paint/kz_paint.h"
+#include "kz/mode/kz_bhop.h"
 
 #include "tier0/memdbgon.h"
 
@@ -120,6 +121,14 @@ void KZLocalOptionsMenu_Register()
 	// --- Messages --------------------------------------------------------------------------
 	KZOptNode *messages = KZ::menu::AddSub(game, "Options - Menu Cat Messages");
 	KZ::menu::AddToggle(messages, "Options - Menu Label MissedTime", "missedTimeAnnounce", true);
+	if (KZ::bhop::Enabled())
+	{
+		KZ::menu::AddActionToggle(messages, "BHOP - SSJ Settings",
+			[](KZPlayer *player, i64) -> i64 { return KZ::bhop::SsjChatEnabled(player); },
+			[](KZPlayer *player, i64) { KZ::bhop::SetSsjChatEnabled(player, !KZ::bhop::SsjChatEnabled(player)); });
+		KZ::menu::SetItemPref(messages, KZ::bhop::SsjPreference, KZOptStorage::Int, 0);
+		KZ::menu::SetItemSubtext(messages, "BHOP - SSJ Settings Hint");
+	}
 	// Чужие PB джамптопа — тот же преф, что в разделе «Джампстаты» (jumpstats_prefs.cpp).
 	KZ::menu::AddToggle(messages, "Jumpstats - Menu Label BroadcastPB", "jsBroadcastPB", true);
 	// mapOverlay (строки сплитов в консоль для оверлеев стримеров) в меню не выводим — по слову

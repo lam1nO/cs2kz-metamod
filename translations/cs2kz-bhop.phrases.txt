@@ -53,6 +53,21 @@
 		"en"		"This replay uses a different map version."
 		"ru"		"Реплей записан на другой версии карты."
 	}
+	"BHOP - HUD Tickrate"
+	{
+		"en"		"Tickrate"
+		"ru"		"Тикрейт"
+	}
+	"BHOP - HUD PB"
+	{
+		"en"		"Personal best"
+		"ru"		"Личный рекорд"
+	}
+	"BHOP - HUD WR"
+	{
+		"en"		"World record"
+		"ru"		"Рекорд карты"
+	}
 	"BHOP - SSJ Settings"
 	{
 		"en"		"Jump stats (SSJ)"
@@ -60,39 +75,25 @@
 	}
 	"BHOP - SSJ Settings Hint"
 	{
-		"en"		"Show prespeed, gain and sync in chat or on the Panorama HUD."
-		"ru"		"Показывает престрейф, Gain и Sync в чате или на худе Panorama."
-	}
-	"BHOP - SSJ Off"
-	{
-		"en"		"Off"
-		"ru"		"Выключено"
-	}
-	"BHOP - SSJ Chat"
-	{
-		"en"		"Chat"
-		"ru"		"Чат"
-	}
-	"BHOP - SSJ HUD"
-	{
-		"en"		"HUD"
-		"ru"		"Худ"
-	}
-	"BHOP - SSJ Both"
-	{
-		"en"		"Chat and HUD"
-		"ru"		"Чат и худ"
+		"en"		"Show jump stats in chat."
+		"ru"		"Показывать статистику прыжков в чате."
 	}
 	"BHOP - SSJ Prespeed"
 	{
 		"#format"	"speed:d"
-		"en"		"SSJ | Prespeed {blue}{speed}{default}"
-		"ru"		"SSJ | Престрейф {blue}{speed}{default}"
+		"en"		"{blue}SSJ {grey}|{default} Prespeed: {blue}{speed}{default}"
+		"ru"		"{blue}SSJ {grey}|{default} Prespeed: {blue}{speed}{default}"
+	}
+	"BHOP - SSJ First Jump Tick"
+	{
+		"#format"	"tick:d"
+		"en"		"{blue}SSJ {grey}|{default} FJT: {blue}{tick}{default}"
+		"ru"		"{blue}SSJ {grey}|{default} FJT: {blue}{tick}{default}"
 	}
 	"BHOP - SSJ Jump"
 	{
-		"#format"	"jump:d,speed:d,gain:.1f,sync:.1f,strafes:d,time:s"
-		"en"		"SSJ | {blue}#{jump}{default} | Speed {blue}{speed}{default} | Gain {gain}% | Sync {sync}% | Strafes {strafes} | {time}"
-		"ru"		"SSJ | {blue}#{jump}{default} | Скорость {blue}{speed}{default} | Gain {gain}% | Sync {sync}% | Стрейфы {strafes} | {time}"
+		"#format"	"jump:d,speed:d,gain:.1f,sync:.1f,strafes:d,score:.0f,time:s"
+		"en"		"{blue}SSJ {grey}|{default} {jump} | V: {blue}{speed}{default} | G: {gain}%% | SN: {sync}%% | SPJ: {strafes} | SS: {score}%% | T: {time}"
+		"ru"		"{blue}SSJ {grey}|{default} {jump} | V: {blue}{speed}{default} | G: {gain}%% | SN: {sync}%% | SPJ: {strafes} | SS: {score}%% | T: {time}"
 	}
 }

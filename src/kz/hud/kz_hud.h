@@ -120,7 +120,9 @@ struct LayoutElementDef
 	const char *fontDefault;
 };
 
-extern const LayoutElementDef LAYOUT_ELEMENTS[(i32)LayoutElement::Count];
+const LayoutElementDef &GetLayoutElementDef(LayoutElement element);
+bool IsLayoutElementAvailable(LayoutElement element);
+const char *GetCheckpointSlotColorKey();
 
 // Стиль одного текстового лейбла panorama-разметки для KZHUDService::ApplyLayoutLabel: элементы
 // худа собирают его из префов игрока (UpdateLayoutElement), меню реплея (layout/rpmenu.cpp) —
@@ -1001,6 +1003,8 @@ private:
 		i32 pw2None[4] {-1, -1, -1, -1};
 		i32 pw2Off[4] {-1, -1, -1, -1};
 		i32 pw2ColHidden[2] {-1, -1};
+		i32 pw2HideCategory = -1;
+		i32 courseDividerHidden[2] {-1, -1};
 		std::string angText {};
 		const char *runTypeClass {};
 		const char *runStyleClass {};

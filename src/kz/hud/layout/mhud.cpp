@@ -115,16 +115,6 @@ void KZHUDService::UpdateTimerElement(CCSCustomHudLayout *layout, KZPlayer *sour
 		color = teleports > 0 ? prefs.timerTp : prefs.timerPro;
 	}
 
-	if (const int rate = KZ::bhop::PlayerTickrate(source))
-	{
-		if (!text.empty())
-		{
-			// The mounted HUD anchors status and comparison to either side of the clock.
-			// Keep the movement profile on its own line in every timer state.
-			text += '\n';
-		}
-		text += "Tickrate: " + std::to_string(rate);
-	}
 	const bool show = this->IsLayoutElementEnabled(LayoutElement::Timer) && !text.empty();
 	this->UpdateLayoutElement(layout, LayoutElement::Timer, show, text.c_str(), color, force);
 
@@ -228,7 +218,7 @@ void KZHUDService::UpdateSpeedElement(CCSCustomHudLayout *layout, const SpeedInf
 	const MHUDLayoutPrefs &prefs = this->GetLayoutPrefs();
 	char text[16];
 	V_snprintf(text, sizeof(text), prefs.speedPrecise ? "%.2f" : "%.0f", info.velocity.Length2D());
-	const Color color = info.crouchJump ? prefs.speedCj : prefs.speed;
+	const Color color = !KZ::bhop::Enabled() && info.crouchJump ? prefs.speedCj : prefs.speed;
 	const bool show = this->IsLayoutElementEnabled(LayoutElement::Speed);
 	this->UpdateLayoutElement(layout, LayoutElement::Speed, show, text, color, force);
 }
@@ -243,11 +233,11 @@ void KZHUDService::UpdatePrespeedElement(CCSCustomHudLayout *layout, KZPlayer *s
 	const char *format = prefs.prespeedBrackets ? (prefs.prespeedPrecise ? "(%.2f)" : "(%.0f)") : (prefs.prespeedPrecise ? "%.2f" : "%.0f");
 	V_snprintf(text, sizeof(text), format, info.prespeed.Length2D());
 	Color color;
-	if (info.jumpbug)
+	if (!KZ::bhop::Enabled() && info.jumpbug)
 	{
 		color = prefs.prespeedJumpbug;
 	}
-	else if (info.perfing)
+	else if (!KZ::bhop::Enabled() && info.perfing)
 	{
 		color = prefs.prespeedPerf;
 	}
@@ -261,7 +251,6 @@ void KZHUDService::UpdatePrespeedElement(CCSCustomHudLayout *layout, KZPlayer *s
 	// origin/master:src/kz/hud/layout/mhud.cpp:82). Бейджи живут ровно по тому же условию.
 	const bool takeoffShown = info.hasPrespeed && !(prefs.prespeedHideWalkOff && info.walkedOff);
 	const bool show = this->IsLayoutElementEnabled(LayoutElement::Prespeed) && takeoffShown;
-	const bool showSsj = show && !info.walkedOff && KZ::bhop::GetSsjHud(this->player, source, text, sizeof(text));
 
 	// Бейджи PERF/JB/CJ/JOF живут ровно столько же, сколько число престрейфа их взлёта. perfing
 	// (inPerf) и jumpbug (fromDuckbug) сбрасываются на приземлении, а престрейф висит ещё
@@ -294,7 +283,7 @@ void KZHUDService::UpdatePrespeedElement(CCSCustomHudLayout *layout, KZPlayer *s
 		litNow[b] = lit && extra.indLatch[b];
 	}
 	// Прицепленные — полосой у числа (только когда число на экране), отцепленные — своими элементами.
-	this->ApplyJumpIndicators(layout, "", extra, prefs, show && !showSsj, litNow, extra.indLatchJof);
+	this->ApplyJumpIndicators(layout, "", extra, prefs, show, litNow, extra.indLatchJof);
 	this->UpdateLayoutElement(layout, LayoutElement::Prespeed, show, text, color, force);
 	for (i32 b = 0; b < KZ_JUMP_BADGES; b++)
 	{
@@ -436,7 +425,7 @@ void KZHUDService::ApplyKeysLook(CCSCustomHudLayout *layout, const char *prefix,
 								 const bool (&keys)[MHUD_KEY_COUNT], bool overlap, const bool (&overlapped)[MHUD_KEY_COUNT])
 {
 	char idBuf[64];
-	const char *const keysPanel = PrefixLayoutId(idBuf, sizeof(idBuf), prefix, LAYOUT_ELEMENTS[(i32)LayoutElement::Keys].panelId);
+	const char *const keysPanel = PrefixLayoutId(idBuf, sizeof(idBuf), prefix, GetLayoutElementDef(LayoutElement::Keys).panelId);
 	char keyIds[MHUD_KEY_COUNT][48];
 	const char *keyPanels[MHUD_KEY_COUNT];
 	for (i32 i = 0; i < MHUD_KEY_COUNT; i++)
@@ -564,7 +553,7 @@ void KZHUDService::ApplyKeysLook(CCSCustomHudLayout *layout, const char *prefix,
 void KZHUDService::ApplyKeysSizing(CCSCustomHudLayout *layout, LayoutKeysState &state, i32 size, const char *fontClass, const char *prefix)
 {
 	char idBuf[64];
-	const char *const keysPanel = PrefixLayoutId(idBuf, sizeof(idBuf), prefix, LAYOUT_ELEMENTS[(i32)LayoutElement::Keys].panelId);
+	const char *const keysPanel = PrefixLayoutId(idBuf, sizeof(idBuf), prefix, GetLayoutElementDef(LayoutElement::Keys).panelId);
 	char keyBuf[48];
 
 	if (state.boxSize != size)
@@ -629,6 +618,15 @@ void KZHUDService::ApplyKeysSizing(CCSCustomHudLayout *layout, LayoutKeysState &
 void KZHUDService::UpdateCheckpointElement(CCSCustomHudLayout *layout, KZPlayer *source, bool force)
 {
 	KZ::replaysystem::session::Scope replayScope(source);
+	if (KZ::bhop::Enabled())
+	{
+		const int rate = KZ::bhop::PlayerTickrate(source);
+		char text[32];
+		V_snprintf(text, sizeof(text), "Tickrate: %d", rate);
+		this->UpdateLayoutElement(layout, LayoutElement::Checkpoint, rate && this->IsLayoutElementEnabled(LayoutElement::Checkpoint),
+								  text, this->GetLayoutPrefs().checkpoint, force);
+		return;
+	}
 	std::string text = source->hudService->GetCheckpointText(this->player->languageService->GetLanguage());
 	const Color color = this->GetLayoutPrefs().checkpoint;
 	// Под открытым меню реплея (layout/rpmenu.cpp) строка CP/TP гаснет: её место по смыслу
@@ -718,6 +716,9 @@ void KZHUDService::ApplyPbWrCells(CCSCustomHudLayout *layout, const char *prefix
 {
 	char idBuf[64];
 	const char *colorClass = extra.pwColor.Get(color);
+	// Keep the header's height so times stay aligned with their static row labels.
+	this->SetLayoutBoolClass(layout, PrefixLayoutId(idBuf, sizeof(idBuf), prefix, "pw2_h_nub"),
+							 "opacity--0pct", extra.pw2HideCategory, KZ::bhop::Enabled());
 	// Строка (PB/WR) видна, если в ней есть хоть одна ячейка; колонка (NUB/PRO) — так же.
 	const bool rowOn[2] = {cells[0] || cells[1], cells[2] || cells[3]};
 	const bool colOn[2] = {cells[0] || cells[2], cells[1] || cells[3]};
@@ -748,7 +749,8 @@ void KZHUDService::UpdatePbWrElement(CCSCustomHudLayout *layout, KZPlayer *sourc
 {
 	KZ::replaysystem::session::Scope replayScope(source);
 	const MHUDLayoutPrefs &prefs = this->GetLayoutPrefs();
-	const bool cells[4] = {prefs.pbNub, prefs.pbPro, prefs.wrNub, prefs.wrPro};
+	const bool bhop = KZ::bhop::Enabled();
+	const bool cells[4] = {prefs.pbNub, !bhop && prefs.pbPro, prefs.wrNub, !bhop && prefs.wrPro};
 	// Все четыре ячейки выключены — элемент гаснет целиком (Review Focus 5), иначе на экране
 	// висела бы пустая рамка элемента, а в редакторе — пустышка, которую нечем наполнить.
 	const bool any = cells[0] || cells[1] || cells[2] || cells[3];
@@ -834,6 +836,10 @@ void KZHUDService::ApplyCourseParts(CCSCustomHudLayout *layout, const char *pref
 	static const char *const ids[3] = {"cr2_name", "cr2_mode", "cr2_style"};
 	static const char *const vars[3] = {"course_name", "course_mode", "course_style"};
 	const char *texts[3] = {name, mode, style};
+	this->SetLayoutBoolClass(layout, PrefixLayoutId(idBuf, sizeof(idBuf), prefix, "cr2_sep"), "hidden",
+							 extra.courseDividerHidden[0], KZ::bhop::Enabled() && !style[0]);
+	this->SetLayoutBoolClass(layout, PrefixLayoutId(idBuf, sizeof(idBuf), prefix, "cr2_dot"), "hidden",
+							 extra.courseDividerHidden[1], KZ::bhop::Enabled());
 	const char *colorClass = extra.courseColor.Get(color);
 	for (i32 i = 0; i < 3; i++)
 	{
@@ -866,7 +872,7 @@ void KZHUDService::UpdateCourseElement(CCSCustomHudLayout *layout, KZPlayer *sou
 		}
 		char style[96];
 		KZ::hudfmt::FormatCourseStyles(styles, styleCount, style, sizeof(style));
-		this->ApplyCourseParts(layout, "", this->layoutExtra, course->name, source->modeService->GetModeShortName(), style,
+		this->ApplyCourseParts(layout, "", this->layoutExtra, course->name, KZ::bhop::Enabled() ? "" : source->modeService->GetModeShortName(), style,
 							   prefs.elements[(i32)LayoutElement::Course], prefs.courseColor);
 	}
 	// text = NULL: корень — Panel, текст в лейблах частей выше.
@@ -910,7 +916,7 @@ void KZHUDService::UpdateRunTypeElement(CCSCustomHudLayout *layout, KZPlayer *so
 	{
 		// Скрытый элемент класс не трогает: прошлый rt-* под hidden никому не мешает, а снятие
 		// и возврат на каждом старте/стопе были бы лишними пересылками.
-		this->SetLayoutClass(layout, LAYOUT_ELEMENTS[(i32)LayoutElement::RunType].panelId, this->layoutExtra.runTypeClass, cls);
+		this->SetLayoutClass(layout, GetLayoutElementDef(LayoutElement::RunType).panelId, this->layoutExtra.runTypeClass, cls);
 		std::vector<std::string_view> styles;
 		if (V_strcmp(text, "PRAC"))
 		{
@@ -1004,7 +1010,8 @@ void KZHUDService::UpdateLeadProgressElement(CCSCustomHudLayout *layout, KZPlaye
 	// Тумблер — из ЭФФЕКТИВНОГО набора (как у остальных элементов: при mhudMimicSpec это
 	// набор наблюдаемого), данные — у наблюдаемого (source->leadService): процент показываем
 	// ЕГО, по его же маршруту.
-	const bool enabled = this->IsLayoutElementEnabled(LayoutElement::LeadProgress);
+	const bool enabled = this->IsLayoutElementEnabled(LayoutElement::LeadProgress)
+		&& !(KZ::bhop::Enabled() && this->IsReplayMenuOpen());
 	const i32 percent = (enabled && source->leadService) ? source->leadService->GetProgressPercent() : -1;
 	// Пути нет (нет AWR-реплея на карте, идёт загрузка, путь не сошёлся) либо элемент выключен —
 	// элемент скрыт. Прочерка и сообщений в чат тут нет намеренно (решение дизайна).

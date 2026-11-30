@@ -76,7 +76,7 @@ const MHUDLayoutPrefs &KZHUDService::GetLayoutPrefs()
 bool KZHUDService::GetElementOutlinePref(LayoutElement element)
 {
 	auto *opts = this->MHUDSettingsSource()->optionService;
-	const char *outlineKey = LAYOUT_ELEMENTS[(i32)element].outlineKey;
+	const char *outlineKey = GetLayoutElementDef(element).outlineKey;
 	const bool withTrueDefault = opts->GetPreferenceBool(outlineKey, true);
 	const bool withFalseDefault = opts->GetPreferenceBool(outlineKey, false);
 	// Дефолт false синхронизирован с текущими настройками игрока (задача hud-defaults) — тот
@@ -93,7 +93,7 @@ void KZHUDService::RefreshLayoutPrefs()
 	auto *opts = this->MHUDSettingsSource()->optionService;
 	for (i32 e = 0; e < (i32)LayoutElement::Count; e++)
 	{
-		const LayoutElementDef &def = LAYOUT_ELEMENTS[e];
+		const LayoutElementDef &def = GetLayoutElementDef((LayoutElement)e);
 		MHUDLayoutPrefs::Element &element = this->layoutPrefs.elements[e];
 		// Дефолт тумблера — ПОЭЛЕМЕНТНЫЙ (def.enabledDefault; с 28.09 у всех true),
 		// тот же ответ обязан давать пункт меню (AddHudElementItems).
@@ -126,7 +126,7 @@ void KZHUDService::RefreshLayoutPrefs()
 	this->layoutPrefs.keysOverlap = this->GetMHUDColorPref("mhudKeysOverlapColor", MHUD_DEF_KEYS_OVERLAP_COLOR);
 	this->layoutPrefs.keysPressed = this->GetMHUDColorPref("mhudKeysPressedColor", MHUD_DEF_KEYS_PRESSED_COLOR);
 	this->layoutPrefs.keysOverlapGlow = this->GetMHUDColorPref("mhudKeysOverlapGlowColor", MHUD_DEF_KEYS_OVERLAP_GLOW_COLOR);
-	this->layoutPrefs.checkpoint = this->GetMHUDColorPref("mhudCheckpointColor", MHUD_DEF_BASE_COLOR);
+	this->layoutPrefs.checkpoint = this->GetMHUDColorPref(GetCheckpointSlotColorKey(), MHUD_DEF_BASE_COLOR);
 	this->layoutPrefs.pbwrColor = this->GetMHUDColorPref("mhudPbWrColor", MHUD_DEF_BASE_COLOR);
 	this->layoutPrefs.showPosColor = this->GetMHUDColorPref("mhudShowPosColor", MHUD_DEF_SHOWPOS_COLOR);
 	this->layoutPrefs.courseColor = this->GetMHUDColorPref("mhudCourseColor", MHUD_DEF_BASE_COLOR);
@@ -221,7 +221,7 @@ bool KZHUDService::IsLayoutElementEnabled(LayoutElement element)
 	// Через GetLayoutPrefs, а не напрямую по this->layoutPrefs: иначе при mhudMimicSpec
 	// цвета/раскладка брались бы у наблюдаемого, а ВИДИМОСТЬ элементов — своя (апстрим зовёт
 	// GetPrefs, origin/master:src/kz/hud/layout/preferences.cpp:96-99).
-	return this->GetLayoutPrefs().elements[(i32)element].enabled;
+	return IsLayoutElementAvailable(element) && this->GetLayoutPrefs().elements[(i32)element].enabled;
 }
 
 // Основной цвет элемента для ep_color редактора !hud. Ключи — те же, что читает RefreshLayoutPrefs
@@ -243,7 +243,7 @@ const char *GetElementColorKey(LayoutElement element, Color &def)
 			def = MHUD_DEF_KEYS_COLOR;
 			return "mhudKeysColor";
 		case LayoutElement::Checkpoint:
-			return "mhudCheckpointColor";
+			return GetCheckpointSlotColorKey();
 		case LayoutElement::LeadProgress:
 			return "mhudLeadProgressColor";
 		case LayoutElement::PbWr:

@@ -9,7 +9,6 @@
 #include "kz/option/menu/model.h"
 #include "kz/option/kz_option.h"
 #include "kz/language/kz_language.h"
-#include "kz/mode/kz_bhop.h"
 
 #include "tier0/memdbgon.h"
 
@@ -91,7 +90,7 @@ static_function void OutlineOnActivate(KZPlayer *player, i64 tag)
 	// Инвертируем то же эффективное значение, которое показано в меню; запись поэлементного
 	// ключа заодно завершает миграцию для этого элемента (дальше probe видит сохранённый ключ).
 	const bool next = !player->hudService->GetElementOutlinePref((LayoutElement)tag);
-	player->optionService->SetPreferenceBool(LAYOUT_ELEMENTS[tag].outlineKey, next);
+	player->optionService->SetPreferenceBool(GetLayoutElementDef((LayoutElement)tag).outlineKey, next);
 }
 
 // === Сброс страницы (KZ::menu::ResetNode) ====================================================
@@ -171,7 +170,7 @@ static_function void ResetAllOnActivate(KZPlayer *player, i64 tag)
 // в реестре ради ResetNode (сброс элемента в редакторе), обмена худом и белого списка префов.
 static_function void AddHudElementItems(KZOptNode *node, LayoutElement e)
 {
-	const LayoutElementDef &def = LAYOUT_ELEMENTS[(i32)e];
+	const LayoutElementDef &def = GetLayoutElementDef(e);
 	// Дефолт — поэлементный (def.enabledDefault; с 28.09 у всех true). Тот же ответ читает
 	// RefreshLayoutPrefs (layout/prefs.cpp) — разойтись значило бы показать в меню «Вкл» при
 	// фактически выключенном элементе.
@@ -321,15 +320,6 @@ static_function const char *HiddenElementPageKey(i32 index)
 	}
 }
 
-static_function void GetSsjChoices(KZPlayer *player, i64, std::vector<KZChoice> &out)
-{
-	constexpr const char *phrases[] = {"BHOP - SSJ Off", "BHOP - SSJ Chat", "BHOP - SSJ HUD", "BHOP - SSJ Both"};
-	for (i64 id = 0; id < KZ_ARRAYSIZE(phrases); ++id)
-	{
-		out.push_back({player->languageService->PrepareMessage(phrases[id]), id});
-	}
-}
-
 void KZHUDService::InitMenuPrefs()
 {
 	// Дерево, а не плоский список (задача «дерево категорий»): страницы худа — ПОДКАТЕГОРИИ
@@ -347,19 +337,6 @@ void KZHUDService::InitMenuPrefs()
 	KZOptNode *general = KZ::menu::AddSub(hud, "HUD - Menu Cat General");
 	s_hudGeneralNode = general;
 	KZ::menu::AddChoice(general, "HUD - Menu Label HudType", GetHudTypeChoices, GetHudTypeCurrent, OnHudTypePick);
-	if (KZ::bhop::Enabled())
-	{
-		KZ::menu::AddChoice(general, "BHOP - SSJ Settings", GetSsjChoices,
-			[](KZPlayer *player, i64) -> i64 { return KZ::bhop::GetSsjOutput(player); },
-			[](KZPlayer *player, i64, i64 value) {
-				if (value >= 0 && value <= 3)
-				{
-					KZ::bhop::SetSsjOutput(player, static_cast<int>(value));
-				}
-			});
-		KZ::menu::SetItemPref(general, KZ::bhop::SsjPreference, KZOptStorage::Int, 0);
-		KZ::menu::SetItemSubtext(general, "BHOP - SSJ Settings Hint");
-	}
 	// Общий пункт "Outline" убран (задача 4): обводка стала поэлементной
 	// (LAYOUT_ELEMENTS[*].outlineKey у каждого элемента свой, пункт — в AddHudElementItems),
 	// два источника одной и той же настройки — прямой путь к рассинхрону.
@@ -444,7 +421,7 @@ void KZHUDService::InitMenuPrefs()
 	// есть почти всё, ради чего обмен существует. hiddenFromMenu прячет узел от окна !options
 	// (рендер его пропускает), реестр же видит его как обычный: ResetNode, белый список префов,
 	// отпечаток состава обмена.
-	// Раскладка для редактора: subs[i] при i < Count — узел элемента LAYOUT_ELEMENTS[i] (тот же
+	// Раскладка для редактора: subs[i] при i < Count — узел элемента GetLayoutElementDef(i) (тот же
 	// узел лежит в s_resettableNodes[i]); после них — позиция карточки реплея. Цикл по таблице,
 	// а не список руками: новые строки LAYOUT_ELEMENTS (PB/WR, showpos, курс, тип рана) получают
 	// свой узел с полным набором полей без правки этого файла.
@@ -520,7 +497,7 @@ void KZHUDService::InitMenuPrefs()
 	KZ::menu::AddSize(keysColors, "HUD Editor - Prop KeysGap", MHUD_KEYS_GAP_KEY, MHUD_DEF_KEYS_GAP, MHUD_KEYS_GAP_MIN, MHUD_KEYS_GAP_MAX);
 	KZ::menu::SetItemPref(keysColors, MHUD_KEYS_GAP_KEY, KZOptStorage::Int, MHUD_DEF_KEYS_GAP);
 
-	KZ::menu::AddColor(elementNodes[(i32)LayoutElement::Checkpoint], "HUD - Menu Label Color", "mhudCheckpointColor", MHUD_DEF_BASE_COLOR);
+	KZ::menu::AddColor(elementNodes[(i32)LayoutElement::Checkpoint], "HUD - Menu Label Color", GetCheckpointSlotColorKey(), MHUD_DEF_BASE_COLOR);
 	// Цвета полей редактора !hud и дельты таймера: пункты в скрытых узлах элементов — их правит
 	// попап цвета редактора (ep_color/ep_dcol_*), сбрасывает ResetNode элемента, переносит обмен
 	// худом. Ключи — те же, что читает RefreshLayoutPrefs (layout/prefs.cpp).

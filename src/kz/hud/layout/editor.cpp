@@ -114,6 +114,11 @@ static_global const EditorExtraColorDef EDITOR_EXTRA_COLORS[(i32)LayoutElement::
 };
 // clang-format on
 
+static_function const char *EditorElementName(i32 index)
+{
+	return KZ::bhop::Enabled() && index == (i32)LayoutElement::Checkpoint ? "BHOP - HUD Tickrate" : EDITOR_REPLICA[index].nameKey;
+}
+
 // Тумблеры панели свойств: строки ep_trow1..8 по порядку таблицы, лишние строки скрыты. Вид
 // клавиш переехал сюда 26.09, поведение остальных элементов (доли, скобки, ячейки PB/WR,
 // точность таймера) — 27.09 (решение владельца «всё, что можно вынести — вынести»): изменение
@@ -170,8 +175,12 @@ static_global const EditorToggleDef EDITOR_PBWR_TOGGLES[] =
 	{"hudWrNub", "HUD - Menu Label WrNub", true, NULL},
 	{"hudWrPro", "HUD - Menu Label WrPro", true, NULL},
 };
-// «Рядом с престрейфом»: вкл — бейдж в полосе у числа (место, кегль и шрифт престрейфа), выкл —
-// свой элемент. Клик по сетке у прицепленного бейджа сам его отцепляет (HandleEditorClick).
+static_global const EditorToggleDef EDITOR_BHOP_PBWR_TOGGLES[] =
+{
+	{"hudPbNub", "BHOP - HUD PB", true, NULL},
+	{"hudWrNub", "BHOP - HUD WR", true, NULL},
+};
+// Прицепленный бейдж рисуется в полосе у числа престрейфа.
 static_global const EditorToggleDef EDITOR_BADGE_PERF_TOGGLES[] = {{"mhudBadgePerfAttach", "HUD Editor - Prop BadgeAttach", true, NULL}};
 static_global const EditorToggleDef EDITOR_BADGE_JB_TOGGLES[] = {{"mhudBadgeJbAttach", "HUD Editor - Prop BadgeAttach", true, NULL}};
 static_global const EditorToggleDef EDITOR_BADGE_CJ_TOGGLES[] = {{"mhudBadgeCjAttach", "HUD Editor - Prop BadgeAttach", true, NULL}};
@@ -182,7 +191,7 @@ static_assert(KZ_ARRAYSIZE(EDITOR_PRESPEED_TOGGLES) <= KZ_EDITOR_TROWS, "стр�
 
 static_function bool IsEditorElement(i32 sel)
 {
-	return sel >= 0 && sel < (i32)LayoutElement::Count;
+	return sel >= 0 && sel < (i32)LayoutElement::Count && IsLayoutElementAvailable((LayoutElement)sel);
 }
 
 // Тумблеры панели свойств выбранного элемента; у прочих строк ep_trow нет.
@@ -192,6 +201,11 @@ static_function const EditorToggleDef *GetEditorToggles(i32 element, i32 &count)
 	case LayoutElement::e: \
 		count = (i32)KZ_ARRAYSIZE(table); \
 		return table;
+	if (element == (i32)LayoutElement::PbWr && KZ::bhop::Enabled())
+	{
+		count = KZ_ARRAYSIZE(EDITOR_BHOP_PBWR_TOGGLES);
+		return EDITOR_BHOP_PBWR_TOGGLES;
+	}
 	switch ((LayoutElement)element)
 	{
 		KZ_EDITOR_TOGGLES_CASE(Timer, EDITOR_TIMER_TOGGLES)
@@ -457,8 +471,8 @@ void KZHUDService::RenderEditor()
 	{
 		const EditorReplicaDef &r = EDITOR_REPLICA[i];
 		const bool enabled = prefs.elements[i].enabled;
-		this->SetMenuVar(layout, ElPanel(i), EnVar(i), phrase(r.nameKey).c_str());
-		this->SetMenuVar(layout, r.buttonId, r.tagVar, phrase(r.nameKey).c_str());
+		this->SetMenuVar(layout, ElPanel(i), EnVar(i), phrase(EditorElementName(i)).c_str());
+		this->SetMenuVar(layout, r.buttonId, r.tagVar, phrase(EditorElementName(i)).c_str());
 		this->SetMenuBoolClass(layout, ElPanel(i), "on", this->menuApplied.elOn[i], enabled);
 		this->SetMenuBoolClass(layout, EtPanel(i), "on", this->menuApplied.etOn[i], enabled);
 		this->SetMenuBoolClass(layout, r.buttonId, "sel", this->menuApplied.eSel[i], i == this->editorSelected);
@@ -470,7 +484,7 @@ void KZHUDService::RenderEditor()
 	// (el10..el13): разметка прячет новые строки от старых KZ, снимаем здесь.
 	for (i32 i = 0; i < KZ_EDITOR_LIST_ROWS; i++)
 	{
-		this->SetMenuBoolClass(layout, ElPanel(i), "hidden", this->menuApplied.elHidden[i], bhop && i >= KZ_BADGE_FIRST);
+		this->SetMenuBoolClass(layout, ElPanel(i), "hidden", this->menuApplied.elHidden[i], !IsEditorElement(i));
 		this->SetMenuBoolClass(layout, ElPanel(i), "sel", this->menuApplied.elSel[i], i == this->editorSelected);
 	}
 
@@ -490,12 +504,12 @@ void KZHUDService::RenderEditor()
 	if (isElement)
 	{
 		char buf[48];
-		this->SetMenuVar(layout, "edit_props", "pn", phrase(EDITOR_REPLICA[sel].nameKey).c_str());
+		this->SetMenuVar(layout, "edit_props", "pn", phrase(EditorElementName(sel)).c_str());
 		this->SetMenuBoolClass(layout, "ep_on", "on", this->menuApplied.epOn, prefs.elements[sel].enabled);
 		Color colorDef;
 		const char *colorKey = GetElementColorKey((LayoutElement)sel, colorDef);
 		{
-			const LayoutElementDef &def = LAYOUT_ELEMENTS[sel];
+			const LayoutElementDef &def = GetLayoutElementDef((LayoutElement)sel);
 			const MHUDLayoutPrefs::Element &el = prefs.elements[sel];
 			// Позиция — проценты от центра, как её видят !hud share и БД, но прижатая к видимой
 			// области: так же стоит и реплика (EditorClampStoredPos).
@@ -624,7 +638,7 @@ void KZHUDService::RenderEditorReplica(CCSCustomHudLayout *layout, bool tickOnly
 		MHUDLayoutPrefs::Element view = prefs.elements[(i32)e];
 		view.x = KZ::hudfmt::ClampEditorPos(view.x);
 		view.y = KZ::hudfmt::ClampEditorPos(view.y);
-		this->ApplyLayoutElementTo(layout, view, this->editorElements[(i32)e], r.labelId, r.varName, r.buttonId, show && view.enabled, text, color,
+		this->ApplyLayoutElementTo(layout, view, this->editorElements[(i32)e], r.labelId, r.varName, r.buttonId, show && IsLayoutElementAvailable(e) && view.enabled, text, color,
 								   false, sizeRow);
 	};
 
@@ -633,7 +647,7 @@ void KZHUDService::RenderEditorReplica(CCSCustomHudLayout *layout, bool tickOnly
 	FormatEditorTimer(KZ_EDITOR_TIMER_START + elapsed, prefs.timerDetailed, timer, sizeof(timer));
 	apply(LayoutElement::Timer, true, timer, prefs.timerPro);
 
-	const bool showPos = prefs.elements[(i32)LayoutElement::ShowPos].enabled;
+	const bool showPos = IsLayoutElementAvailable(LayoutElement::ShowPos) && prefs.elements[(i32)LayoutElement::ShowPos].enabled;
 	if (showPos)
 	{
 		char pos[64];
@@ -656,11 +670,6 @@ void KZHUDService::RenderEditorReplica(CCSCustomHudLayout *layout, bool tickOnly
 
 	apply(LayoutElement::Speed, true, prefs.speedPrecise ? "327.00" : "327", prefs.speed);
 	const char *prespeed = prefs.prespeedBrackets ? (prefs.prespeedPrecise ? "(291.00)" : "(291)") : (prefs.prespeedPrecise ? "291.00" : "291");
-	char ssjSample[96];
-	if (KZ::bhop::GetSsjHudPreview(this->player, ssjSample, sizeof(ssjSample)))
-	{
-		prespeed = ssjSample;
-	}
 	apply(LayoutElement::Prespeed, true, prespeed, prefs.prespeed);
 	// Плейсхолдер бейджей: горят PERF, CJ и JOF 1.4 — перф/джамбаг, присед и край видны сразу. JB
 	// с PERF одновременно не горит, но выбранный JB показываем вместо PERF — иначе его не видно.
@@ -688,7 +697,14 @@ void KZHUDService::RenderEditorReplica(CCSCustomHudLayout *layout, bool tickOnly
 	}
 
 	char cp[48];
-	KZ::hudfmt::FormatCheckpointLine(3, 2, cp, sizeof(cp));
+	if (const int rate = KZ::bhop::PlayerTickrate(this->player))
+	{
+		V_snprintf(cp, sizeof(cp), "Tickrate: %d", rate);
+	}
+	else
+	{
+		KZ::hudfmt::FormatCheckpointLine(3, 2, cp, sizeof(cp));
+	}
 	apply(LayoutElement::Checkpoint, true, cp, prefs.checkpoint);
 	// «Прогресс»: 38% — плейсхолдер дизайна (подпись, процент и полоса та же запись, что у худа).
 	if (prefs.elements[(i32)LayoutElement::LeadProgress].enabled)
@@ -699,7 +715,8 @@ void KZHUDService::RenderEditorReplica(CCSCustomHudLayout *layout, bool tickOnly
 	apply(LayoutElement::LeadProgress, true, KZ_EDITOR_PROGRESS_TEXT, prefs.leadProgressColor);
 
 	// PB/WR — настоящие по курсу игрока, если есть; иначе плейсхолдеры дизайна.
-	const bool cells[4] = {prefs.pbNub, prefs.pbPro, prefs.wrNub, prefs.wrPro};
+	const bool bhop = KZ::bhop::Enabled();
+	const bool cells[4] = {prefs.pbNub, !bhop && prefs.pbPro, prefs.wrNub, !bhop && prefs.wrPro};
 	const bool anyCell = cells[0] || cells[1] || cells[2] || cells[3];
 	if (anyCell && prefs.elements[(i32)LayoutElement::PbWr].enabled)
 	{
@@ -724,7 +741,7 @@ void KZHUDService::RenderEditorReplica(CCSCustomHudLayout *layout, bool tickOnly
 	char style[96];
 	KZ::hudfmt::FormatCourseStyles(styles, styleCount, style, sizeof(style));
 	this->ApplyCourseParts(layout, "x2_", this->editorExtra, course ? course->name : "Main",
-						   this->player->modeService ? this->player->modeService->GetModeShortName() : "CKZ", style,
+						   bhop ? "" : (this->player->modeService ? this->player->modeService->GetModeShortName() : "CKZ"), style,
 						   prefs.elements[(i32)LayoutElement::Course], prefs.courseColor);
 	apply(LayoutElement::Course, true, NULL, prefs.courseColor);
 	// Тип рана: PRO (класс rt-pro стоит в разметке реплики статически).
@@ -770,7 +787,7 @@ void KZHUDService::EditorClampStoredPos(i32 element)
 	{
 		return;
 	}
-	const LayoutElementDef &def = LAYOUT_ELEMENTS[element];
+	const LayoutElementDef &def = GetLayoutElementDef((LayoutElement)element);
 	// Float — тот же тип, что читает RefreshLayoutPrefs (layout/prefs.cpp).
 	this->player->optionService->SetPreferenceFloat(def.xKey, (f64)x);
 	this->player->optionService->SetPreferenceFloat(def.yKey, (f64)y);
@@ -783,7 +800,7 @@ void KZHUDService::EditorSetPos(i32 element, i32 x, i32 y)
 	{
 		return;
 	}
-	const LayoutElementDef &def = LAYOUT_ELEMENTS[element];
+	const LayoutElementDef &def = GetLayoutElementDef((LayoutElement)element);
 	// Float — тот же тип, что читает RefreshLayoutPrefs (layout/prefs.cpp).
 	x = panorama::SnapToStep(Clamp(x, KZ_EDITOR_POS_MIN, KZ_EDITOR_POS_MAX), -100, 100);
 	y = panorama::SnapToStep(Clamp(y, KZ_EDITOR_POS_MIN, KZ_EDITOR_POS_MAX), -100, 100);
@@ -817,7 +834,7 @@ void KZHUDService::EditorStepSize(i32 delta)
 		return;
 	}
 	this->EditorClampStoredPos(this->editorSelected);
-	const LayoutElementDef &def = LAYOUT_ELEMENTS[this->editorSelected];
+	const LayoutElementDef &def = GetLayoutElementDef((LayoutElement)this->editorSelected);
 	const i32 size = this->GetOwnLayoutPrefs().elements[this->editorSelected].size;
 	this->player->optionService->SetPreferenceFloat(def.sizeKey, (f64)panorama::SnapToStep(size + delta, LAYOUT_SIZE_MIN, LAYOUT_SIZE_MAX));
 	this->RefreshLayoutPrefs();
@@ -831,7 +848,7 @@ void KZHUDService::EditorStepOpacity(i32 delta)
 		return;
 	}
 	this->EditorClampStoredPos(this->editorSelected);
-	const LayoutElementDef &def = LAYOUT_ELEMENTS[this->editorSelected];
+	const LayoutElementDef &def = GetLayoutElementDef((LayoutElement)this->editorSelected);
 	const i32 opacity = this->GetOwnLayoutPrefs().elements[this->editorSelected].opacity;
 	// Int — тот же тип, что читает RefreshLayoutPrefs.
 	this->player->optionService->SetPreferenceInt(def.opacityKey, Clamp(opacity + delta, 0, 100));
@@ -848,7 +865,7 @@ void KZHUDService::EditorToggleOutline()
 	this->EditorClampStoredPos(this->editorSelected);
 	const LayoutElement e = (LayoutElement)this->editorSelected;
 	// Как OutlineOnActivate (hud_prefs.cpp): читает с миграцией старого общего hudOutline.
-	this->player->optionService->SetPreferenceBool(LAYOUT_ELEMENTS[this->editorSelected].outlineKey, !this->GetElementOutlinePref(e));
+	this->player->optionService->SetPreferenceBool(GetLayoutElementDef((LayoutElement)this->editorSelected).outlineKey, !this->GetElementOutlinePref(e));
 	this->RefreshLayoutPrefs();
 	this->RenderEditor();
 }
@@ -860,7 +877,7 @@ void KZHUDService::EditorToggleElement(i32 element)
 		return;
 	}
 	this->EditorClampStoredPos(element);
-	const LayoutElementDef &def = LAYOUT_ELEMENTS[element];
+	const LayoutElementDef &def = GetLayoutElementDef((LayoutElement)element);
 	this->player->optionService->SetPreferenceBool(def.enabledKey, !this->GetOwnLayoutPrefs().elements[element].enabled);
 	this->RefreshLayoutPrefs();
 	this->RenderEditor();
@@ -876,7 +893,7 @@ void KZHUDService::EditorResetSelected()
 	// Узел элемента в скрытой категории — тот, где лежит его пункт позиции (xKey нигде больше
 	// не регистрируется). ResetNode пишет дефолты всех пунктов узла (вкл., позиция, кегль,
 	// шрифт, обводка, прозрачность, цвета) — ровно прежняя кнопка «Сброс» страницы элемента.
-	KZOptNode *node = KZMenuFindNodeByPref(quickMenu ? KZ::quickmenu::TabXKey : LAYOUT_ELEMENTS[this->editorSelected].xKey);
+	KZOptNode *node = KZMenuFindNodeByPref(quickMenu ? KZ::quickmenu::TabXKey : GetLayoutElementDef((LayoutElement)this->editorSelected).xKey);
 	if (!node)
 	{
 		KZ_LOG_WARN(LogChannel::General, "[cyb] hud_editor_reset_denied reason=node_not_found element=%i slot=%i\n", this->editorSelected,
@@ -999,10 +1016,9 @@ bool KZHUDService::HandleEditorClick(const char *id)
 		}
 		return true;
 	}
-	const i32 editableCount = KZ::bhop::Enabled() ? KZ_BADGE_FIRST : (i32)LayoutElement::Count;
-	for (i32 e = 0; e < editableCount; e++)
+	for (i32 e = 0; e < (i32)LayoutElement::Count; e++)
 	{
-		if (!V_strcmp(id, EDITOR_REPLICA[e].buttonId))
+		if (IsEditorElement(e) && !V_strcmp(id, EDITOR_REPLICA[e].buttonId))
 		{
 			if (this->editorSelected != e)
 			{
@@ -1020,7 +1036,7 @@ bool KZHUDService::HandleEditorClick(const char *id)
 	{
 		char *end = NULL;
 		const i32 i = (i32)strtol(id + 2, &end, 10);
-		if (*end == '\0' && i >= 0 && i < KZ_EDITOR_LIST_ROWS && i < editableCount)
+		if (*end == '\0' && i < KZ_EDITOR_LIST_ROWS && IsEditorElement(i))
 		{
 			if (id[1] == 'l')
 			{
@@ -1082,7 +1098,7 @@ bool KZHUDService::HandleEditorClick(const char *id)
 		if (IsEditorElement(this->editorSelected))
 		{
 			this->EditorClampStoredPos(this->editorSelected);
-			this->OpenMenuPopup(MenuPopup::List, KZMenuFindItemByPref(LAYOUT_ELEMENTS[this->editorSelected].fontKey));
+			this->OpenMenuPopup(MenuPopup::List, KZMenuFindItemByPref(GetLayoutElementDef((LayoutElement)this->editorSelected).fontKey));
 		}
 	}
 	else if (!V_strcmp(id, "ep_color"))

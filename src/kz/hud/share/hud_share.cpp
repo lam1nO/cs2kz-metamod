@@ -548,7 +548,7 @@ static_function bool ApplyVisibilityFloor(KZPlayer *player)
 		{
 			continue;
 		}
-		const LayoutElementDef &def = LAYOUT_ELEMENTS[e];
+		const LayoutElementDef &def = GetLayoutElementDef((LayoutElement)e);
 		// Дефолт тумблера — ПОЭЛЕМЕНТНЫЙ (def.enabledDefault), а не константа true: у элемента
 		// с дефолтом false отсутствующий в префах ключ читался бы как «включён», и весь этот
 		// предохранитель превращался бы в мёртвый код (он возвращал бы false всегда).
@@ -563,7 +563,7 @@ static_function bool ApplyVisibilityFloor(KZPlayer *player)
 	const LayoutElement floorElements[] = {LayoutElement::Timer, LayoutElement::Speed};
 	for (i32 i = 0; i < (i32)KZ_ARRAYSIZE(floorElements); i++)
 	{
-		const LayoutElementDef &def = LAYOUT_ELEMENTS[(i32)floorElements[i]];
+		const LayoutElementDef &def = GetLayoutElementDef(floorElements[i]);
 		opts->SetPreferenceBool(def.enabledKey, true);
 		if (opts->GetPreferenceInt(def.opacityKey, 100) < HUDSHARE_FLOOR_OPACITY)
 		{
