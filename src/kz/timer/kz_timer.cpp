@@ -3,6 +3,7 @@
 #include "kz/db/kz_db.h"
 #include "kz/global/kz_global.h"
 #include "kz/language/kz_language.h"
+#include "kz/mappingapi/kz_mappingapi.h"
 #include "kz/mode/kz_mode.h"
 #include "kz/style/kz_style.h"
 #include "kz/noclip/kz_noclip.h"
@@ -533,9 +534,20 @@ bool KZTimerService::TimerEnd(const KZCourseDescriptor *courseDesc)
 	}
 	if (!this->player->GetPlayerPawn()->IsBot())
 	{
-		RunSubmission::Create(this->player);
-		// Ран ушёл в инджест платформы (CybEmitter) — с малым лагом подтянуть NUB-очки/звание.
-		this->player->profileService->OnRunFinished();
+		RunSubmission *submission = nullptr;
+		if (this->player->HasVerifiedPrime())
+		{
+			submission = RunSubmission::Create(this->player);
+			// Ран ушёл в инджест платформы (CybEmitter) — с малым лагом подтянуть NUB-очки/звание.
+			this->player->profileService->OnRunFinished();
+		}
+		else
+		{
+			this->player->languageService->PrintChat(true, false, "Record Not Registered");
+		}
+		// Телеметрия античита нужна и для ранов без регистрации результата.
+		KZ::analytics::OnRunFinished(this->player, submission ? submission->localUUID : UUID_t(),
+									 KZ::course::GetCyberCourseNumber(courseDesc), time);
 	}
 
 	// Успешный финиш - ран завершён, сейв незавершённого рана по этому ключу больше не актуален.

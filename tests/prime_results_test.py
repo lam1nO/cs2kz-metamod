@@ -1,0 +1,53 @@
+"""Verify the Prime gate precedes result side effects in each entry path."""
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def function(path, signature):
+    text = (ROOT / "src/kz" / path).read_text()
+    start = text.index(signature)
+    end = text.index("\n}", start)
+    return text[start:end]
+
+
+timer = function("timer/kz_timer.cpp", "bool KZTimerService::TimerEnd(")
+assert timer.index("HasVerifiedPrime()") < timer.index("RunSubmission::Create")
+assert timer.index("timerRunning = false") < timer.index("Record Not Registered")
+assert timer.index("Record Not Registered") < timer.index("KZ::analytics::OnRunFinished")
+assert timer.index("KZ::analytics::OnRunFinished") < timer.index('InvalidateCurrent("finish")')
+
+for method, effect in [
+    ("OnTimerStart", "runRecorders.push_back"),
+    ("OnTimerEnd", "recorder.End("),
+]:
+    body = function("recording/events.cpp", f"void KZRecordingService::{method}(")
+    assert body.index("HasVerifiedPrime()") < body.index(effect)
+
+restore = function("savedrun/kz_partial_replay.cpp", "void KZPartialReplay::ResumeAfterRestore(")
+assert restore.index("HasVerifiedPrime()") < restore.index("runRecorders.push_back")
+
+jump = function("jumpstats/kz_jumpstats.cpp", "void KZJumpstatsService::EndJump(")
+assert jump.index("HasVerifiedPrime()") < jump.index("AnnounceJump(")
+assert jump.index("anticheatService->OnJumpFinish") < jump.index("KZ::jumptop::OnJumpFinish")
+top = function("jumpstats/jumptop.cpp", "void KZ::jumptop::OnJumpFinish(")
+assert top.index("HasVerifiedPrime()") < top.index("SubmitPB(")
+assert top.index("Record Not Registered") < top.index("MarkJumpForJumptop(")
+
+record = function("recording/kz_recording.cpp", "SCMD(kz_rpsave,")
+assert record.index("player->RequirePrimeForReplay()") < record.index("WriteCircularBufferToFileAsync")
+assert record.index("target->HasVerifiedPrime()") < record.index("WriteCircularBufferToFileAsync")
+
+
+for signature in ["void LoadReplay(", "void LoadReplayForRecord("]:
+    playback = function("replays/commands.cpp", signature)
+    assert playback.index("RequirePrimeForReplay()") < playback.index("session::Bind(")
+
+for signature in ["void CybReplayDownload::RequestAndPlay(", "void CybReplayDownload::RequestAndPlayByUuid("]:
+    download = function("replays/cyb_replay_download.cpp", signature)
+    assert download.index("RequirePrimeForReplay()") < download.index("req.Send(")
+
+
+jump_replay = function("recording/events.cpp", "void KZRecordingService::OnJumpFinish(")
+assert jump_replay.index("circularRecording->jumps.push_back") < jump_replay.index("HasVerifiedPrime()")
+assert jump_replay.index("HasVerifiedPrime()") < jump_replay.index("jumpRecorders.push_back")

@@ -95,6 +95,12 @@ public:
 	virtual void OnPlayerFullyConnect() override;
 	virtual void OnAuthorized() override;
 
+	bool HasVerifiedPrime()
+	{
+		return this->hasPrime && this->IsAuthenticated();
+	}
+	bool RequirePrimeForReplay();
+
 	virtual void OnPhysicsSimulate() override;
 	virtual void OnPhysicsSimulatePost() override;
 	virtual void OnProcessUsercmds(PlayerCommand *, int) override;

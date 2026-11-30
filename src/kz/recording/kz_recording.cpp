@@ -670,6 +670,11 @@ SCMD(kz_rpsave, SCFL_REPLAY)
 		return true;
 	}
 
+	if (!player->RequirePrimeForReplay())
+	{
+		return true;
+	}
+
 	constexpr double maxDuration = 120.0;
 	const int argc = args->ArgC();
 	const auto duration = argc > 1 ? KZ::recording::ParseManualReplayDuration(args->Arg(argc - 1), ENGINE_FIXED_TICK_RATE)
@@ -680,6 +685,12 @@ SCMD(kz_rpsave, SCFL_REPLAY)
 		target = FindManualReplayTarget(player, args->Arg(1));
 	}
 	if (argc > 3 || !duration || !target || KZInvisibleService::ShouldHideFrom(target, player))
+	{
+		player->languageService->PrintChat(true, false, "Replay - Manual Replay Failed");
+		return true;
+	}
+
+	if (!target->HasVerifiedPrime())
 	{
 		player->languageService->PrintChat(true, false, "Replay - Manual Replay Failed");
 		return true;

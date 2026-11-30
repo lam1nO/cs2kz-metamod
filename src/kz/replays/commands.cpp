@@ -338,13 +338,13 @@ namespace KZ::replaysystem::commands
 
 	void LoadReplay(KZPlayer *player, const char *uuid)
 	{
-		session::Scope scope(player);
-		session::Bind(player);
-		if (!session::Owns(player))
+		if (!player || !player->RequirePrimeForReplay())
 		{
 			return;
 		}
-		if (!player)
+		session::Scope scope(player);
+		session::Bind(player);
+		if (!session::Owns(player))
 		{
 			return;
 		}
@@ -1132,7 +1132,7 @@ namespace KZ::replaysystem::commands
 
 	void ListReplays(KZPlayer *player, const char *filter)
 	{
-		if (!player)
+		if (!player || !player->RequirePrimeForReplay())
 		{
 			return;
 		}
@@ -1459,13 +1459,13 @@ namespace KZ::replaysystem::commands
 
 	void LoadReplayForRecord(KZPlayer *player, RecordType type, const char *courseArg, const char *modeArg)
 	{
-		session::Scope scope(player);
-		session::Bind(player);
-		if (!session::Owns(player))
+		if (!player || !player->RequirePrimeForReplay())
 		{
 			return;
 		}
-		if (!player)
+		session::Scope scope(player);
+		session::Bind(player);
+		if (!session::Owns(player))
 		{
 			return;
 		}
@@ -1564,6 +1564,11 @@ SCMD(kz_replay, SCFL_REPLAY | SCFL_HELP)
 {
 	KZPlayer *player = g_pKZPlayerManager->ToPlayer(controller);
 	if (!g_pFullFileSystem || !player)
+	{
+		return true;
+	}
+
+	if (!player->RequirePrimeForReplay())
 	{
 		return true;
 	}

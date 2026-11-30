@@ -213,6 +213,16 @@ void KZPlayer::OnPlayerFullyConnect()
 	KZ::player_config::Observe(this);
 }
 
+bool KZPlayer::RequirePrimeForReplay()
+{
+	if (this->HasVerifiedPrime())
+	{
+		return true;
+	}
+	this->languageService->PrintChat(true, false, "Replay - Prime Required");
+	return false;
+}
+
 void KZPlayer::OnAuthorized()
 {
 	VPROF_BUDGET(__func__, "CS2KZ");

@@ -527,7 +527,7 @@ namespace
 
 void CybReplayDownload::RequestAndPlay(KZPlayer *player, Kind kind, u64 targetSteamId64)
 {
-	if (!player)
+	if (!player || !player->RequirePrimeForReplay())
 	{
 		return;
 	}
@@ -766,7 +766,7 @@ void CybReplayDownload::RequestInfo(KZPlayer *player, Kind kind, u64 targetSteam
 
 void CybReplayDownload::RequestAndPlayByUuid(KZPlayer *player, const char *uuid)
 {
-	if (!player || !uuid || uuid[0] == '\0')
+	if (!player || !uuid || uuid[0] == '\0' || !player->RequirePrimeForReplay())
 	{
 		return;
 	}

@@ -29,6 +29,16 @@
 		"lv"		"{darkred}Brīdinājums{grey}: Tev nav Prime Status jauninājuma. Tavs skrējiens globāli netiks saglabāts."
 		"de"		"{darkred}Warnung{grey}: Du hast keinen Prime-Status. Dein Run wird nicht global gespeichert."
 	}
+	"Record Not Registered"
+	{
+		"en"		"Record not registered"
+		"ru"		"Рекорд не зарегистрирован"
+	}
+	"Replay - Prime Required"
+	{
+		"en"		"Prime is required for replays"
+		"ru"		"Для реплеев нужен Прайм"
+	}
 	"Player Authenticated (Steam)"
 	{
 		"#format"	"player:s"

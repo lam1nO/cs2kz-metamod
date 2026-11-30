@@ -1,4 +1,3 @@
-#include "kz/analytics/kz_analytics.h"
 #include "submission.h"
 #include "cyb_emitter.h"
 #include "cyb_ticket_eligibility.h"
@@ -225,8 +224,6 @@ RunSubmission::RunSubmission(KZPlayer *player)
 			this->local = false;
 		}
 	}
-
-	KZ::analytics::OnRunFinished(player, *this);
 
 	// Metadata
 	this->metadata = player->timerService->GetCurrentRunMetadata().Get();

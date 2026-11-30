@@ -11,7 +11,7 @@
 #include "kz/outbox/kz_outbox.h"
 #include "kz/recording/kz_recording.h"
 #include "kz/jumpstats/jumptop.h"
-#include "kz/timer/submission.h"
+#include "utils/uuid.h"
 #include "kz/replays/cyb_replay_common.h"
 #include "utils/utils.h"
 #include "utils/json.h"
@@ -486,7 +486,7 @@ namespace KZ::analytics
 		}
 	}
 
-	void OnRunFinished(KZPlayer *player, const RunSubmission &submission)
+	void OnRunFinished(KZPlayer *player, const UUID_t &runId, int course, double time)
 	{
 		auto *actor = Current(player);
 		if (!actor || !actor->state.Finish())
@@ -494,9 +494,9 @@ namespace KZ::analytics
 			return;
 		}
 		auto data = Metadata(player);
-		data["runId"] = submission.localUUID.ToString();
-		data["course"] = submission.course.number;
-		data["timeMs"] = (long long)std::llround(submission.time * 1000.0);
+		data["runId"] = runId.ToString();
+		data["course"] = course;
+		data["timeMs"] = (long long)std::llround(time * 1000.0);
 		data["finished"] = true;
 		data["usedPrac"] = actor->state.usedPrac;
 		data["truncated"] = actor->state.truncated;

@@ -120,6 +120,11 @@ void KZRecordingService::OnTimerStart()
 	{
 		return;
 	}
+	// Пока Steam или global ещё могут подтвердить Prime, сохраняем начало рана в рекордере.
+	if (!this->player->HasVerifiedPrime() && this->player->authAuthorized && !KZGlobalService::MayBecomeAvailable())
+	{
+		return;
+	}
 
 	// Skip recording run replays only when the API has confirmed the map is not global.
 	// If the API response is still pending, we record anyway to avoid missing replays on global maps.
@@ -223,6 +228,11 @@ void KZRecordingService::OnTimerEnd()
 {
 	if (KZ::replaysystem::IsReplayBot(this->player))
 	{
+		return;
+	}
+	if (!this->player->HasVerifiedPrime())
+	{
+		this->OnTimerStop();
 		return;
 	}
 	KZ_LOG_DEBUG(LogChannel::Recording, "Timer end\n");
@@ -338,8 +348,6 @@ void KZRecordingService::OnJumpFinish(Jump *jump)
 	// со стилями. Живой игрок и наблюдатель бота должны видеть одно и то же, а отбор по вкусу
 	// (jsAlways/jsFailstats/jsReporting) делает смотрящий в RpJumpStats::PrintJump.
 	// JumpType_FullInvalid сюда не доходит: KZJumpstatsService::EndJump отсекает его раньше.
-	// lastJumpUUID потребляется только ниже, при создании jump-рекордера.
-	this->lastJumpUUID = UUID_t(true);
 	KZ_LOG_DEBUG(LogChannel::Recording, "Jump finish\n");
 	this->EnsureCircularRecorderInitialized();
 	RpJumpStats rpJump = {};
@@ -351,6 +359,13 @@ void KZRecordingService::OnJumpFinish(Jump *jump)
 	// У jump-рекордеров порог DistanceTier_None и полный формат, то есть для них ничего
 	// не изменилось.
 	this->PushToRecorders(rpJump, RecorderType::Both);
+	// Кольцевой буфер нужен для доказательств античита, пользовательский реплей требует Prime.
+	if (!this->player->HasVerifiedPrime())
+	{
+		return;
+	}
+	this->lastJumpUUID = UUID_t(true);
+
 	// Create a new jump recorder if the jump is good enough. Отбор здесь остался прежним (условия
 	// перечислены явно, раньше часть их стояла ранними return выше): отдельный файл-реплей на
 	// прыжок заводим только для честного зачётного прыжка, иначе на каждый мусорный прыжок

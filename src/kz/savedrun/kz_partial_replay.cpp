@@ -732,6 +732,11 @@ bool KZPartialReplay::MakeKey(KZPlayer *player, i32 courseNumber, Key &out)
 void KZPartialReplay::SaveOnDisconnect(KZPlayer *player, const Key &key, std::string &outPartialId)
 {
 	outPartialId.clear();
+	// На disconnect движок уже может снять Steam-аутентификацию. Используем подтверждённую лицензию сессии.
+	if (!player->hasPrime)
+	{
+		return;
+	}
 	KZRecordingService *rs = player->recordingService;
 	// Живой рекордер рана — САМЫЙ ПОЗДНИЙ из живых: он и принадлежит текущему рану.
 	auto it = rs->runRecorders.end();
@@ -818,7 +823,7 @@ void KZPartialReplay::SaveOnDisconnect(KZPlayer *player, const Key &key, std::st
 
 void KZPartialReplay::ResumeAfterRestore(KZPlayer *player, const Key &key, const std::string &partialId, f64 restoredTime)
 {
-	if (partialId.empty() || !KZRecordingService::fileWriter)
+	if (partialId.empty() || !KZRecordingService::fileWriter || !player->HasVerifiedPrime())
 	{
 		return;
 	}
