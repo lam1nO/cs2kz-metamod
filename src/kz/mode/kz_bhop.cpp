@@ -1,5 +1,6 @@
 #include "kz_bhop.h"
 
+#include "bhop_prestrafe.h"
 #include "bhop_rngfix_mode.h"
 #include "bhop_ssj.h"
 
@@ -8,6 +9,7 @@
 #include "kz/option/kz_option.h"
 #include "kz/prac/kz_prac.h"
 #include "kz/savedrun/kz_savedrun.h"
+#include "kz/style/kz_style.h"
 #include "kz/timer/kz_timer.h"
 #include "kz/trigger/kz_trigger.h"
 #include "sdk/usercmd.h"
@@ -97,16 +99,40 @@ namespace
 		{
 			if (this->player->IsFakeClient() || !this->IsWalkingDry())
 			{
+				this->groundPrestrafe.Clear();
 				KZVanillaModeService::OnPlayerMove();
 				return;
 			}
 
-			// Replace the weapon's base speed before native movement applies
-			// its walking and ducking modifiers, as Shavit static prestrafe does.
+			this->UpdateGroundPrestrafe();
+			// Set the ceiling before native gait modifiers. Air keeps the base
+			// wishspeed and the existing per-window acceleration budget.
 			auto *move = this->player->currentMoveData;
 			if (move->m_flMaxSpeed > 0.0f)
 			{
-				move->m_flMaxSpeed = GroundRules::RunSpeed;
+				move->m_flMaxSpeed = GroundRules::RunSpeed + (this->IsWalkingOnGround() ? this->groundPrestrafe.Gain() : 0.0f);
+			}
+		}
+
+		void OnWalkMove() override
+		{
+			this->walkingForPrestrafe = !this->player->IsFakeClient() && this->IsWalkingOnGround()
+				&& this->player->currentMoveData->m_vecVelocity.Length2D() <= GroundPrestrafe::Cap;
+		}
+
+		void OnWalkMovePost() override
+		{
+			if (!std::exchange(this->walkingForPrestrafe, false) || !this->IsWalkingOnGround())
+			{
+				return;
+			}
+			auto &velocity = this->player->currentMoveData->m_vecVelocity;
+			const float speed = velocity.Length2D();
+			if (speed > GroundPrestrafe::Cap)
+			{
+				const float scale = GroundPrestrafe::Cap / speed;
+				velocity.x *= scale;
+				velocity.y *= scale;
 			}
 		}
 
@@ -185,6 +211,12 @@ namespace
 
 		void OnAirMove() override
 		{
+			// A grounded PlayerMove can take off and enter AirMove in the same segment.
+			auto *move = this->player->currentMoveData;
+			if (!this->player->IsFakeClient() && this->IsWalkingDry() && move->m_flMaxSpeed > GroundRules::RunSpeed)
+			{
+				move->m_flMaxSpeed = GroundRules::RunSpeed;
+			}
 			this->player->triggerService->ApplyMissedLandingPush();
 			KZVanillaModeService::OnAirMove();
 		}
@@ -227,6 +259,8 @@ namespace
 			KZVanillaModeService::Reset();
 			this->rngfix.Reset();
 			this->ResetSsj();
+			this->groundPrestrafe.Clear();
+			this->walkingForPrestrafe = false;
 			this->landingGate.Clear();
 			this->airYaw.Clear();
 			this->withinWalkStep = false;
@@ -499,6 +533,8 @@ namespace
 			if (position || velocity)
 			{
 				this->ResetSsj();
+				this->groundPrestrafe.Clear();
+				this->walkingForPrestrafe = false;
 			}
 			if (position)
 			{
@@ -512,6 +548,8 @@ namespace
 		{
 			this->rngfix.Reset();
 			this->ResetSsj();
+			this->groundPrestrafe.Clear();
+			this->walkingForPrestrafe = false;
 			this->landingGate.Clear();
 			this->airYaw.Clear();
 			this->withinWalkStep = false;
@@ -628,6 +666,34 @@ namespace
 			return {tick, start, end, dt, valid};
 		}
 
+		void UpdateGroundPrestrafe()
+		{
+			if (KZ::style::HasNopre(this->player))
+			{
+				this->groundPrestrafe.Clear();
+				return;
+			}
+			const auto segment = this->GetSegment();
+			if (!segment.valid)
+			{
+				return;
+			}
+			const auto *move = this->player->currentMoveData;
+			const float speed = move->m_vecVelocity.Length2D();
+			float angle = 0.0f;
+			if (speed > 0.0f && (move->m_flForwardMove != 0.0f || move->m_flSideMove != 0.0f))
+			{
+				const auto &velocity = move->m_vecVelocity;
+				constexpr float radiansToDegrees = 57.29577951308232f;
+				const float wishYaw = move->m_vecViewAngles.y + radiansToDegrees * std::atan2(move->m_flSideMove, move->m_flForwardMove);
+				const float velocityYaw = radiansToDegrees * std::atan2(velocity.y, velocity.x);
+				angle = std::remainder(wishYaw - velocityYaw, 360.0f);
+			}
+			const bool outsideLandingGrace = this->player->landingTime + 0.25f < g_pKZUtils->GetGlobals()->curtime;
+			this->groundPrestrafe.Update(Grid::ObservedTime(segment.tick, segment.start), segment.dt, angle, speed,
+				this->IsWalkingOnGround(), outsideLandingGrace);
+		}
+
 		bool IsWalkingDry()
 		{
 			return this->player->IsAlive() && this->player->GetMoveType() == MOVETYPE_WALK
@@ -692,6 +758,8 @@ namespace
 		CVValue_t *stopSpeedValue = nullptr;
 		f32 savedStopSpeed = 0.0f;
 		LandingJumpGate landingGate;
+		GroundPrestrafe groundPrestrafe;
+		bool walkingForPrestrafe = false;
 		BhopRngFix rngfix;
 		AirYawSamples airYaw;
 		SsjSeries ssj;

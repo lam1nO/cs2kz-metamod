@@ -14,7 +14,7 @@ When estimating an air-step yaw between adjacent CS2 commands, use only the obse
 
 # BHop Auto ground movement
 
-CSS100 follows measured SourceJump Normal ground settings (acceleration 5, friction 4, stopspeed 75). GO128 uses Valve ground defaults (5.5, 5.2, 80 and weapon acceleration). Both use the Shavit Normal static base runspeed of 260 for dry walking. Set the base speed before native gait modifiers. Preserve native friction, collision, slow walk, duck, water, ladder, spectator and jump checks. Scope the stopspeed override to the native friction call and replicate the profile value to the affected client alone. Match a straight run from rest, brake/release and both weapon-independent top speed and any profile-specific weapon acceleration before claiming full Source 1 equivalence.
+CSS100 follows measured SourceJump Normal ground settings (acceleration 5, friction 4, stopspeed 75). GO128 uses Valve ground defaults (5.5, 5.2, 80 and weapon acceleration). Both use a 260 straight dry-ground runspeed. Build directional prestrafe with the KZ Classic reward and decay curve, scaled to a 289 cap for BHop, before native gait modifiers. Keep air wishspeed at 260. Only cap speed newly accumulated within ordinary WalkMove; preserve existing high-speed landings and map impulses. Verify straight and turning runs on both profiles. Preserve native friction, collision, slow walk, duck, water, ladder, spectator and jump checks. Scope the stopspeed override to the native friction call and replicate the profile value to the affected client alone. Match a straight run from rest, brake/release and both weapon-independent top speed and any profile-specific weapon acceleration before claiming full Source 1 equivalence.
 
 # BHop Auto RNGFix
 

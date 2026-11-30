@@ -23,11 +23,13 @@ vanilla_init_start = vanilla.index('void KZVanillaModeService::Init()')
 vanilla_init = vanilla[vanilla_init_start:vanilla.index('\n}', vanilla_init_start) + 2] + '\n'
 ground_hooks = ''.join(extract_method(signature) for signature in (
     'void Init()', 'void Cleanup()', 'void OnPlayerMove()', 'void OnFriction()', 'void OnFrictionPost()',
+    'void UpdateGroundPrestrafe()', 'void OnWalkMove()', 'void OnWalkMovePost()', 'void OnAirMove()',
     'bool IsWalkingDry()', 'bool IsWalkingOnGround()',
 ))
 
 fixture = r'''
 #include "kz/mode/bhop_rules.h"
+#include "kz/mode/bhop_prestrafe.h"
 #include "kz/mode/bhop_ssj.h"
 #include <algorithm>
 #include <array>
@@ -72,7 +74,7 @@ namespace interfaces {
 }
 constexpr int MOVETYPE_WALK = 2;
 constexpr unsigned FL_ONGROUND = 1;
-struct Vector { float x = 1.0f, y = 0.0f; };
+struct Vector { float x = 1.0f, y = 0.0f, z = 0.0f; float Length2D() const { return std::hypot(x, y); } };
 struct MoveData {
     struct { float y = 0.0f; } m_vecViewAngles;
     float m_flMaxSpeed = 250.0f, m_flForwardMove = 0.0f, m_flSideMove = 0.0f;
@@ -90,6 +92,7 @@ struct MovementServices {
 };
 struct TriggerService {
     void FinishGapPushContacts(bool) {}
+    void ApplyMissedLandingPush() {}
 };
 struct Player {
     TriggerService triggers;
@@ -99,6 +102,8 @@ struct Player {
     MovementServices services;
     bool alive = true, fake = false, connected = true;
     int moveType = MOVETYPE_WALK;
+    float landingTime = 0.0f;
+    bool nopre = false;
     bool IsAlive() const { return alive; }
     bool IsFakeClient() const { return fake; }
     bool GetClient() const { return connected; }
@@ -108,9 +113,19 @@ struct Player {
     Pawn *GetPlayerPawn() { return &pawn; }
     template<typename... Args> void PrintConsole(Args...) {}
 };
+namespace KZ::style {
+    bool HasNopre(const Player *player) { return player->nopre; }
+}
+struct TestGlobals { float curtime = 10.0f; };
+struct TestUtils {
+    TestGlobals globals;
+    TestGlobals *GetGlobals() { return &globals; }
+} testUtils;
+auto *g_pKZUtils = &testUtils;
 struct KZVanillaModeService {
     Player *player = nullptr;
     void Init();
+    void OnAirMove() {}
     void OnPlayerMove() {
         auto &limit = player->currentMoveData->m_flMaxSpeed;
         limit = std::min(limit, 250.0f);
@@ -130,6 +145,8 @@ struct Mode : KZVanillaModeService {
     int rate;
     Grid grid;
     GroundRules groundRules;
+    GroundPrestrafe groundPrestrafe;
+    bool walkingForPrestrafe = false;
     CVValue_t *stopSpeedValue = nullptr;
     f32 savedStopSpeed = 0.0f;
     AirYawSamples airYaw;
@@ -265,6 +282,38 @@ void CheckGroundConVars(int rate, float accelerate, float friction, bool weaponA
     assert(setting("sv_accelerate_use_weapon_speed") == float(weaponAcceleration));
 }
 
+void CheckPrestrafeScope(int rate) {
+    Mode mode(rate);
+    mode.move.m_vecVelocity = {260.0f, 0.0f, 0.0f};
+    mode.move.m_vecViewAngles.y = 15.5f;
+    mode.move.m_flForwardMove = 1.0f;
+    for (int tick = 0; tick < 40; ++tick) {
+        mode.segment = {tick, 0.0, 1.0, 0.015625, true};
+        mode.OnPlayerMove();
+    }
+    assert(mode.move.m_flMaxSpeed == 289.0f);
+    mode.fixturePlayer.pawn.flags = 0;
+    mode.OnAirMove(); // Takeoff inside a PlayerMove that began on the ground.
+    assert(mode.move.m_flMaxSpeed == 260.0f);
+    mode.move.m_flMaxSpeed = 180.0f;
+    mode.OnAirMove(); // A lower native cap still applies.
+    assert(mode.move.m_flMaxSpeed == 180.0f);
+    mode.OnPlayerMove();
+    assert(mode.move.m_flMaxSpeed == 260.0f);
+    mode.fixturePlayer.pawn.flags = FL_ONGROUND;
+    mode.OnWalkMove();
+    mode.move.m_vecVelocity = {300.0f, 0.0f, 45.0f};
+    mode.OnWalkMovePost();
+    assert(mode.move.m_vecVelocity.x == 289.0f && mode.move.m_vecVelocity.z == 45.0f);
+    mode.move.m_vecVelocity.x = 700.0f;
+    mode.OnWalkMove();
+    mode.OnWalkMovePost();
+    assert(mode.move.m_vecVelocity.x == 700.0f);
+    mode.fixturePlayer.nopre = true;
+    mode.OnPlayerMove();
+    assert(mode.move.m_flMaxSpeed == 260.0f && mode.groundPrestrafe.Gain() == 0.0f);
+}
+
 void CheckGroundScope(int rate, float stopSpeed) {
     Mode mode(rate);
     mode.move.m_flMaxSpeed = 220.0f;
@@ -331,6 +380,8 @@ void CheckModeLifecycle() {
 
 int main() {
     CheckModeLifecycle();
+    CheckPrestrafeScope(100);
+    CheckPrestrafeScope(128);
     CheckGroundScope(100, 75.0f);
     CheckGroundScope(128, 80.0f);
     CheckGroundConVars(100, 5.0f, 4.0f, false);
