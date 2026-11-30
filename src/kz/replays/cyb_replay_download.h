@@ -30,6 +30,7 @@
 #include <string>
 
 class KZPlayer;
+struct KZCourseDescriptor;
 
 namespace CybReplayDownload
 {
@@ -49,6 +50,13 @@ namespace CybReplayDownload
 	// заранее — см. commands.cpp). Для Kind::WR/WRPro параметр игнорируется:
 	// резолв рекорда сети не фильтрует по игроку.
 	void RequestAndPlay(KZPlayer *player, Kind kind, u64 targetSteamId64);
+
+	// BHop records are local. Return the selected UUID and path on the game thread,
+	// or empty strings when the current course/revision has no playable candidate.
+	using BhopRecordCallback = std::function<void(CPlayerUserId, std::string, std::string)>;
+	void RequestBhopRecord(KZPlayer *player, const KZCourseDescriptor *course, const char *mode, Kind kind,
+						   u64 targetSteamId64, BhopRecordCallback onReady);
+	const KZCourseDescriptor *GetBhopRecordCourse(KZPlayer *player);
 
 	// Тот же резолв и та же докачка, но БЕЗ плейбека: колбэку уезжает ПУТЬ к готовому
 	// файлу в `downloads/` (`!lead`, src/kz/lead). Ни ожидание (SetPending*), ни LoadReplay

@@ -1,0 +1,2 @@
+# BHop record replays
+Use local SQLite for BHOP100/BHOP128 PB, WR and lead. Keep the profiles distinct and order candidates by stored run time then UUID. Check that the local replay header matches the map, its current MD5, the course and the selected profile. A missing file or an older Workshop revision can hide a slower valid file from the same runner, so keep all ordered candidates until a matching file is found. Build BHop lead from the recorded run window and the 64 Hz replay clock. Preserve KZ central resolution and AWR cuts.

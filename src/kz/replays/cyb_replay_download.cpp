@@ -1,6 +1,7 @@
 #include "kz/style/kz_style.h"
 #include "kz/db/kz_db.h"
 #include "cyb_replay_download.h"
+#include "bhop_record_replay.h"
 #include "session.h"
 
 #include "cs2kz.h"
@@ -13,6 +14,8 @@
 #include "kz/spec/kz_spec.h"
 #include "kz/replays/kz_replay.h"
 #include "kz/replays/commands.h"
+#include "kz/recording/kz_recording.h"
+#include "vendor/sql_mm/src/public/sql_mm.h"
 #include "cyb_replay_common.h"
 #include "utils/http.h"
 #include "utils/json.h"
@@ -586,10 +589,135 @@ void CybReplayDownload::RequestAndPlay(KZPlayer *player, Kind kind, u64 targetSt
 			 });
 }
 
+const KZCourseDescriptor *CybReplayDownload::GetBhopRecordCourse(KZPlayer *player)
+{
+	const auto *course = player->timerService->GetCourse();
+	return course ? course : KZ::course::GetFirstCourse();
+}
+
+namespace
+{
+	bool MatchesBhopRecordReplay(const char *path, const std::string &map, const std::string &course, const std::string &mode,
+								 const std::string &md5)
+	{
+		FileHandle_t file = g_pFullFileSystem->Open(path, "rb", "GAME");
+		if (!file)
+		{
+			return false;
+		}
+		u32 size = 0;
+		std::string bytes;
+		if (g_pFullFileSystem->Read(&size, sizeof(size), file) == sizeof(size) && size > 0 && size <= 5 * 1024 * 1024)
+		{
+			bytes.resize(size);
+			if (g_pFullFileSystem->Read(bytes.data(), size, file) != (int)size)
+			{
+				bytes.clear();
+			}
+		}
+		g_pFullFileSystem->Close(file);
+
+		ReplayHeader header;
+		return !bytes.empty() && header.ParseFromString(bytes) && header.version() >= 1 && header.version() <= KZ_REPLAY_VERSION
+			   && header.type() == RP_RUN && header.has_run() && header.has_map() && header.map().md5().size() == md5.size()
+			   && KZ_STREQI(header.map().md5().c_str(), md5.c_str()) && KZ_STREQI(header.map().name().c_str(), map.c_str())
+			   && KZ_STREQI(header.run().course_name().c_str(), course.c_str())
+			   && KZ_STREQI(header.run().mode().short_name().c_str(), mode.c_str());
+	}
+}
+
+void CybReplayDownload::RequestBhopRecord(KZPlayer *player, const KZCourseDescriptor *course, const char *mode, Kind kind,
+										 u64 targetSteamId64, BhopRecordCallback onReady)
+{
+	const CPlayerUserId userID = player->GetClient()->GetUserID();
+	const auto modeInfo = KZ::mode::GetModeInfo(mode);
+	const bool personal = kind == Kind::PB || kind == Kind::PBPro;
+	const u64 steamId = personal ? targetSteamId64 : 0;
+	char md5[33] {};
+	if (!course || !KZ::bhop::TickrateForMode(mode) || modeInfo.databaseID < 0 || (personal && !steamId)
+		|| !KZDatabaseService::IsReady() || !KZRecordingService::fileWriter || !g_pKZUtils->GetCurrentMapMD5(md5, sizeof(md5)))
+	{
+		onReady(userID, {}, {});
+		return;
+	}
+
+	const std::string mapName = g_pKZUtils->GetCurrentMapName().Get();
+	const std::string courseName = course->name;
+	const std::string modeName = mode;
+	const std::string revision = md5;
+	const std::string replayDirectory = KZ_REPLAY_PATH;
+	const bool pro = kind == Kind::PBPro || kind == Kind::WRPro;
+	auto *connection = KZDatabaseService::GetDatabaseConnection();
+	const std::string mapSql = connection->Escape(mapName.c_str());
+	const std::string courseSql = connection->Escape(courseName.c_str());
+	char query[2048];
+	V_snprintf(query, sizeof(query), sql_get_bhop_replay_candidates, mapSql.c_str(), courseSql.c_str(), modeInfo.databaseID, steamId, steamId,
+			   static_cast<int>(pro));
+
+	Transaction txn;
+	txn.queries.emplace_back(query);
+	connection->ExecuteTransaction(
+		txn,
+		[userID, mapName, courseName, modeName, revision, replayDirectory, onReady](std::vector<ISQLQuery *> queries)
+		{
+			std::vector<std::string> candidates;
+			auto *result = queries[0]->GetResultSet();
+			while (result && result->FetchRow())
+			{
+				candidates.emplace_back(result->GetString(0));
+			}
+			if (candidates.empty() || !KZRecordingService::fileWriter)
+			{
+				onReady(userID, {}, {});
+				return;
+			}
+			KZRecordingService::fileWriter->QueueTask(
+				[userID, mapName, courseName, modeName, revision, replayDirectory, onReady, candidates = std::move(candidates)]() -> std::function<void()>
+				{
+					UUID_t uuid;
+					for (const auto &id : candidates)
+					{
+						if (!UUID_t::FromString(id.c_str(), &uuid))
+						{
+							continue;
+						}
+						const std::string canonical = uuid.ToString();
+						const std::string path = replayDirectory + "/" + canonical + ".replay";
+						if (MatchesBhopRecordReplay(path.c_str(), mapName, courseName, modeName, revision))
+						{
+							return [userID, mapName, revision, onReady, canonical, path]()
+							{
+								char currentMd5[33] {};
+								if (KZ_STREQI(g_pKZUtils->GetCurrentMapName().Get(), mapName.c_str())
+									&& g_pKZUtils->GetCurrentMapMD5(currentMd5, sizeof(currentMd5)) && revision == currentMd5)
+								{
+									onReady(userID, canonical, path);
+								}
+								else
+								{
+									onReady(userID, {}, {});
+								}
+							};
+						}
+					}
+					return [userID, onReady]() { onReady(userID, {}, {}); };
+				});
+		},
+		[userID, onReady](std::string, int) { onReady(userID, {}, {}); });
+}
+
 void CybReplayDownload::RequestFile(KZPlayer *player, Kind kind, u64 targetSteamId64, std::function<void(CPlayerUserId, std::string)> onReady)
 {
 	if (!player || !onReady)
 	{
+		return;
+	}
+
+	if (KZ::bhop::Enabled())
+	{
+		RequestBhopRecord(player, GetBhopRecordCourse(player), player->modeService->GetModeShortName(), kind, targetSteamId64,
+						  [onReady = std::move(onReady)](CPlayerUserId userID, std::string, std::string path)
+						  { onReady(userID, std::move(path)); });
 		return;
 	}
 

@@ -877,7 +877,8 @@ namespace
 				}
 
 				const u64 timeMs = (src.header.has_run() && src.header.run().time() > 0.0f) ? (u64)(src.header.run().time() * 1000.0 + 0.5) : 0;
-				awr::CutResult cut = playback::ComputeCutFor(src.ticks.data(), count, events, numEvents, timeMs);
+				const bool bhopRun = src.header.has_run() && KZ::bhop::TickrateForMode(src.header.run().mode().short_name());
+				const awr::CutResult cut = bhopRun ? awr::CutResult {} : playback::ComputeCutFor(src.ticks.data(), count, events, numEvents, timeMs);
 				std::vector<awr::Interval> live;
 				if (cut.ok)
 				{
@@ -887,7 +888,7 @@ namespace
 				{
 					// Разрез не сошёлся — рисуем путь целиком: луч без вырезки всё равно
 					// показывает маршрут, а отказ оставил бы новичка вообще без подсказки.
-					cutWarn = cut.reason;
+					cutWarn = bhopRun ? nullptr : cut.reason;
 					live.push_back({0, count - 1});
 				}
 
@@ -1422,7 +1423,8 @@ void KZLeadService::Toggle(CybReplayDownload::Kind kind)
 
 i32 KZLeadService::CurrentCourseKey() const
 {
-	return KZ::course::GetCyberCourseNumber(this->player->timerService->GetCourse());
+	const auto *course = KZ::bhop::Enabled() ? CybReplayDownload::GetBhopRecordCourse(this->player) : this->player->timerService->GetCourse();
+	return KZ::course::GetCyberCourseNumber(course);
 }
 
 const char *KZLeadService::CurrentModeName() const
@@ -1892,7 +1894,7 @@ void KZLeadService::OnPhysicsSimulatePost()
 	// Путь КУРС-зависим — ключ тот же, которым резолвился реплей (см. OnPathLoaded). Проверка
 	// касается только ПРОЦЕНТА: луч смену курса переживал и до этой задачи, и менять поведение
 	// `!lead` в ней не просили.
-	if (KZ::course::GetCyberCourseNumber(this->player->timerService->GetCourse()) == this->pathCourse)
+	if (this->CurrentCourseKey() == this->pathCourse)
 	{
 		// Процент считается сразу готовым числом (худ его только читает).
 		this->UpdateProgress();
