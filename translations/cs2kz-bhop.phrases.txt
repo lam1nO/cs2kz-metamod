@@ -81,19 +81,19 @@
 	"BHOP - SSJ Prespeed"
 	{
 		"#format"	"speed:d"
-		"en"		"{blue}SSJ {grey}|{default} Prespeed: {blue}{speed}{default}"
-		"ru"		"{blue}SSJ {grey}|{default} Prespeed: {blue}{speed}{default}"
+		"en"		"{blue}SSJ{default} | Prespeed: {bluegrey}{speed}{default}"
+		"ru"		"{blue}SSJ{default} | Prespeed: {bluegrey}{speed}{default}"
 	}
 	"BHOP - SSJ First Jump Tick"
 	{
 		"#format"	"tick:d"
-		"en"		"{blue}SSJ {grey}|{default} FJT: {blue}{tick}{default}"
-		"ru"		"{blue}SSJ {grey}|{default} FJT: {blue}{tick}{default}"
+		"en"		"{blue}SSJ{default} | FJT: {grey}{tick}{default}"
+		"ru"		"{blue}SSJ{default} | FJT: {grey}{tick}{default}"
 	}
 	"BHOP - SSJ Jump"
 	{
-		"#format"	"jump:d,speed:d,gain:.1f,sync:.1f,strafes:d,score:.0f,time:s"
-		"en"		"{blue}SSJ {grey}|{default} {jump} | V: {blue}{speed}{default} | G: {gain}%% | SN: {sync}%% | SPJ: {strafes} | SS: {score}%% | T: {time}"
-		"ru"		"{blue}SSJ {grey}|{default} {jump} | V: {blue}{speed}{default} | G: {gain}%% | SN: {sync}%% | SPJ: {strafes} | SS: {score}%% | T: {time}"
+		"#format"	"jump:d,speed:d,gainColor:s,gain:.1f,sync:.1f,strafes:d,scoreColor:s,score:.0f,time:s"
+		"en"		"{blue}SSJ{default} | {green}{jump}{default} | V: {bluegrey}{speed}{default} | G: {gainColor}{gain}%%{default} | SN: {blue}{sync}%%{default} | SPJ: {green}{strafes}{default} | SS: {scoreColor}{score}%%{default} | T: {blue}{time}{default}"
+		"ru"		"{blue}SSJ{default} | {green}{jump}{default} | V: {bluegrey}{speed}{default} | G: {gainColor}{gain}%%{default} | SN: {blue}{sync}%%{default} | SPJ: {green}{strafes}{default} | SS: {scoreColor}{score}%%{default} | T: {blue}{time}{default}"
 	}
 }

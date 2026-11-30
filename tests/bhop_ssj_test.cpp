@@ -2,10 +2,19 @@
 
 #include <cassert>
 #include <cmath>
+#include <string_view>
 
 int main()
 {
 	using namespace KZ::bhop;
+	using std::string_view;
+	assert(string_view(SsjGainColor(64.9f)) == "{red}");
+	assert(string_view(SsjGainColor(65.0f)) == "{green}");
+	assert(string_view(SsjScoreColor(39.0f)) == "{red}");
+	assert(string_view(SsjScoreColor(61.0f)) == "{gold}");
+	assert(string_view(SsjScoreColor(80.0f)) == "{green}");
+	assert(SsjFirstJumpTick(-0.03, 100) == -3);
+	assert(SsjFirstJumpTick(-0.03, 128) == -4);
 	assert(!SsjChatPreferenceEnabled(0));
 	assert(SsjChatPreferenceEnabled(1));
 	assert(!SsjChatPreferenceEnabled(2));

@@ -16,5 +16,7 @@ namespace KZ::bhop
 	inline constexpr char SsjPreference[] = "bhopSsjOutput";
 	bool SsjChatEnabled(KZPlayer *player);
 	void SetSsjChatEnabled(KZPlayer *player, bool enabled);
+	void NotifySsjStartZoneEnter(KZPlayer *player);
+	void NotifySsjRunStart(KZPlayer *player);
 	double SimulationTick(KZPlayer *player);
 }

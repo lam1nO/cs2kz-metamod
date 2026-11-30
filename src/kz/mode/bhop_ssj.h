@@ -15,6 +15,21 @@ namespace KZ::bhop
 		return value == 1 || value == 3;
 	}
 
+	// The threshold values reproduce the visible bands in the BHop chat reference.
+	inline const char *SsjGainColor(float gain)
+	{
+		return gain >= 65.0f ? "{green}" : "{red}";
+	}
+
+	inline const char *SsjScoreColor(float score)
+	{
+		if (score < 50.0f)
+		{
+			return "{red}";
+		}
+		return score >= 80.0f ? "{green}" : "{gold}";
+	}
+
 	inline int SsjFirstJumpTick(double elapsed, int rate)
 	{
 		return static_cast<int>(std::lround(elapsed * rate));

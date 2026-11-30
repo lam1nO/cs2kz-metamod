@@ -441,6 +441,7 @@ namespace
 
 		void OnStartTouchGround() override
 		{
+			this->DiscardSsjStartZoneTakeoff();
 			// CategorizePosition confirmed contact inside this walk step. Suppressing
 			// the held input at its seam would run ground movement before the next grid mark.
 			if (this->withinWalkStep && this->IsWalkingOnGround() && !this->player->processingDuck)
@@ -520,6 +521,21 @@ namespace
 		{
 			this->ssj.Reset();
 			this->ssjLanding = -1.0;
+			this->DiscardSsjStartZoneTakeoff();
+		}
+
+		void DiscardSsjStartZoneTakeoff()
+		{
+			this->ssjStartZoneTakeoff = -1.0;
+		}
+
+		void OnSsjRunStart()
+		{
+			const auto takeoffTick = std::exchange(this->ssjStartZoneTakeoff, -1.0);
+			if (takeoffTick >= 0.0 && this->HasSsjPawn() && SsjChatEnabled(this->player))
+			{
+				this->PrintSsjFirstJumpTick(this->player->timerService->GetBhopStartTick(), takeoffTick);
+			}
 		}
 
 		void PrintDiagnostics(bool trace)
@@ -564,17 +580,28 @@ namespace
 			{
 				this->PrintSsj("BHOP - SSJ Prespeed", jump.speed);
 			}
-			if (timer->GetTimerRunning() && startTick >= 0.0 && startTick != this->ssjFirstJumpRun)
+			const bool running = timer->GetTimerRunning() && startTick >= 0.0;
+			if (!running)
 			{
-				this->ssjFirstJumpRun = startTick;
-				const double elapsed = std::max(0.0, ElapsedSeconds(startTick, takeoffTick));
-				this->PrintSsj("BHOP - SSJ First Jump Tick", SsjFirstJumpTick(elapsed, this->rate));
+				this->ssjStartZoneTakeoff = takeoffTick;
+			}
+			else if (startTick != this->ssjFirstJumpRun)
+			{
+				this->PrintSsjFirstJumpTick(startTick, takeoffTick);
 			}
 			if (jump.jump >= 2)
 			{
-				const auto time = timer->GetTimerRunning() ? utils::FormatTime(timer->GetTime()) : CUtlString("—");
-				this->PrintSsj("BHOP - SSJ Jump", jump.jump, jump.speed, jump.gain, jump.sync, jump.strafes, jump.strafeScore, time.Get());
+				const double elapsed = running ? std::max(0.0, ElapsedSeconds(startTick, takeoffTick)) : 0.0;
+				const auto time = utils::FormatTime(elapsed);
+				this->PrintSsj("BHOP - SSJ Jump", jump.jump, jump.speed, SsjGainColor(jump.gain), jump.gain, jump.sync,
+					jump.strafes, SsjScoreColor(jump.strafeScore), jump.strafeScore, time.Get());
 			}
+		}
+
+		void PrintSsjFirstJumpTick(double startTick, double takeoffTick)
+		{
+			this->ssjFirstJumpRun = startTick;
+			this->PrintSsj("BHOP - SSJ First Jump Tick", SsjFirstJumpTick(ElapsedSeconds(startTick, takeoffTick), this->rate));
 		}
 
 		template<typename... Args>
@@ -671,6 +698,7 @@ namespace
 		CEntityHandle ssjPawn {};
 		double ssjLanding = -1.0;
 		double ssjFirstJumpRun = -1.0;
+		double ssjStartZoneTakeoff = -1.0;
 		CEntityHandle yawPawn {};
 		u32 lastConsumedAngleChange = 0;
 		CEntityHandle landingPawn {};
@@ -945,5 +973,22 @@ void KZ::bhop::SetSsjChatEnabled(KZPlayer *player, bool enabled)
 	if (previous != enabled)
 	{
 		static_cast<BhopMode *>(player->modeService)->ResetSsj();
+	}
+}
+
+
+void KZ::bhop::NotifySsjStartZoneEnter(KZPlayer *player)
+{
+	if (PlayerTickrate(player))
+	{
+		static_cast<BhopMode *>(player->modeService)->DiscardSsjStartZoneTakeoff();
+	}
+}
+
+void KZ::bhop::NotifySsjRunStart(KZPlayer *player)
+{
+	if (PlayerTickrate(player))
+	{
+		static_cast<BhopMode *>(player->modeService)->OnSsjRunStart();
 	}
 }

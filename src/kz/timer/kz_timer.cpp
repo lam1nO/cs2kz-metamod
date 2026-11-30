@@ -172,13 +172,14 @@ void KZTimerService::StartZoneStartTouch(const KZCourseDescriptor *course)
 {
 	this->ResetStartZoneGroundTouch();
 	this->TimerStop(false, "start_zone");
+	KZ::bhop::NotifySsjStartZoneEnter(this->player);
 }
 
 void KZTimerService::StartZoneEndTouch(const KZCourseDescriptor *course)
 {
-	if (this->touchedGroundSinceTouchingStartZone)
+	if (this->touchedGroundSinceTouchingStartZone && this->TimerStart(course))
 	{
-		this->TimerStart(course);
+		KZ::bhop::NotifySsjRunStart(this->player);
 	}
 }
 
