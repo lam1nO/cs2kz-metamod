@@ -480,11 +480,11 @@ void KZHUDService::RenderEditor()
 							   KZ::hudfmt::ClampEditorPos(prefs.elements[i].y) <= KZ_EDITOR_TAG_DOWN_Y);
 	}
 	// sel — строка выбранного элемента, on — по-прежнему «включён»: это разные
-	// состояния, у выключенного элемента выбранной строка быть может. hidden — строки бейджей
-	// (el10..el13): разметка прячет новые строки от старых KZ, снимаем здесь.
+	// состояния, у выключенного элемента выбранной строка быть может. Видимость строки
+	// задаёт сервер при первом рендере для каждой версии клиентской разметки.
 	for (i32 i = 0; i < KZ_EDITOR_LIST_ROWS; i++)
 	{
-		this->SetMenuBoolClass(layout, ElPanel(i), "hidden", this->menuApplied.elHidden[i], !IsEditorElement(i));
+		this->SetLayoutBoolClass(layout, ElPanel(i), "hidden", this->menuApplied.elHidden[i], !IsEditorElement(i));
 		this->SetMenuBoolClass(layout, ElPanel(i), "sel", this->menuApplied.elSel[i], i == this->editorSelected);
 	}
 

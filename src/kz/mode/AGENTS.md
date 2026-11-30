@@ -24,3 +24,5 @@ Use an individual hull/trigger clip after the broad phase for protected RNGFix s
 
 # BHop player settings
 An active run can change tickrate only through two selections of the same rate in the active CS2Menus picker. Bind the confirmation to the exact timer start and menu session. Give the second-E instruction on screen and clear it on close or expiry. Keep Tickrate independently configurable in the shared HUD editor. SSJ is chat-only under Sound and chat → Messages. Preserve existing chat opt-ins and the blue SSJ prefix. Jumpstats, its jump leaderboards and KZ jump badges are unavailable in BHop. Run timing, SSJ and run replays remain available.
+
+Apply every HUD editor row's visibility on its first render. Installed Workshop layouts can start with different hidden rows. Check the live BHop list in RU and EN with a published client package.

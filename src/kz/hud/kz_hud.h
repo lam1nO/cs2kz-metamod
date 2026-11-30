@@ -1335,8 +1335,8 @@ private:
 		bool positionOnly {};
 		i32 quickMenuX {INT_MIN};
 		i32 quickMenuY {INT_MIN};
-		// Строки el10..el13 (бейджи): разметка заводит el11..13 скрытыми — снимаем один раз.
-		bool elHidden[KZ_EDITOR_LIST_ROWS] {true, true, true, true, true, true, true, true, true, true, true, true, true, true};
+		// A mounted Workshop layout may start with either visibility for a row.
+		i32 elHidden[KZ_EDITOR_LIST_ROWS] {-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1};
 		// Строки «Позиция»/«Вид» панели свойств (ep_gt_pos, ep_prow_pos/step/size, ep_gt_look,
 		// ep_prow_font/op/outline): у прицепленного к престрейфу бейджа их нет — место и вид у
 		// него от престрейфа. Разметка заводит их видимыми.
