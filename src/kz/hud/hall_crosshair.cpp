@@ -2,6 +2,7 @@
 #include "kz/hud/layout/layout.h"
 #include "sdk/entity/ccscustomhudlayout.h"
 #include "sdk/entity/ccsplayerpawn.h"
+#include "sdk/services.h"
 #include "utils/cvarquery.h"
 #include "utils/logging.h"
 

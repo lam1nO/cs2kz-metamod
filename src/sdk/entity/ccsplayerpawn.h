@@ -3,18 +3,12 @@
 #include "cbaseplayerpawn.h"
 #include "sdk/econ/ceconitemview.h"
 
+class CCSPlayer_AimPunchServices;
+
 class CCSPlayerPawnBase : public CBasePlayerPawn
 {
 public:
 	DECLARE_SCHEMA_CLASS_ENTITY(CCSPlayerPawnBase);
-};
-
-class CCSPlayer_AimPunchServices : public CPlayerPawnComponent
-{
-public:
-	virtual ~CCSPlayer_AimPunchServices() = 0;
-	DECLARE_SCHEMA_CLASS_ENTITY(CCSPlayer_AimPunchServices)
-	SCHEMA_FIELD(QAngle, m_predictableBaseAngle)
 };
 
 class CCSPlayerPawn : public CCSPlayerPawnBase

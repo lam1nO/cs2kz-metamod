@@ -84,6 +84,15 @@ public:
 	SCHEMA_FIELD(CHandle<CBaseEntity>, m_hViewEntity)
 };
 
+class CCSPlayer_AimPunchServices : public CPlayerPawnComponent
+{
+	virtual ~CCSPlayer_AimPunchServices() = 0;
+
+public:
+	DECLARE_SCHEMA_CLASS_ENTITY(CCSPlayer_AimPunchServices)
+	SCHEMA_FIELD(QAngle, m_predictableBaseAngle)
+};
+
 class CPlayer_MovementServices : public CPlayerPawnComponent
 {
 	virtual ~CPlayer_MovementServices() = 0;
