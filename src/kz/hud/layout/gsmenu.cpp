@@ -11,6 +11,7 @@
 // Смена класса на родителе не перестраивает стили детей (sdk ccscustomhudlayout.h, BUGS п.2) —
 // в кадре, где класс реально сменился, слой помечается на полный пересчёт.
 #include "kz/hud/layout/gsmenu.h"
+#include "kz/hud/layout/external_hud_click.h"
 #include "kz/hud/layout/layout_fallback.h"
 #include "kz/hud/layout/menu_work_queue.h"
 #include "kz/hud/layout/indexed_hud_writer.h"
@@ -85,6 +86,7 @@ namespace
 		CHandle<CBaseEntity> entity {};
 		bool capture = false;
 		std::string layout;
+		std::string clickEpoch;
 		f64 clickWindowStart = 0.0;
 		i32 clicksInWindow = 0;
 	};
@@ -645,8 +647,8 @@ bool KZ::gsmenu::OnClick(KZPlayer *player, uint32 packedHandle, const char *id)
 			}
 			return true;
 		}
-		char cmd[96];
-		V_snprintf(cmd, sizeof(cmd), "css_ui_click %i %s\n", slot, id);
+		char cmd[128];
+		FormatExternalHudClick(cmd, slot, id, e.clickEpoch);
 		interfaces::pEngine->ServerCommand(cmd);
 		return true;
 	}
@@ -708,11 +710,12 @@ static void DestroyExt(KZPlayer *player, ExtState &e)
 	e.writerCache.Reset();
 	e.capture = false;
 	e.layout.clear();
+	e.clickEpoch.clear();
 	e.clickWindowStart = 0.0;
 	e.clicksInWindow = 0;
 }
 
-// Окно форка открылось — захваченную сетку GG1 закрыть тем же путём, что ✕ сетки (GG1: «close»).
+// Окно форка открылось — у захваченного внешнего окна нажать его кнопку закрытия.
 // Голосование GG1 (без захвата) живёт рядом с окнами форка — его не трогаем.
 static void YieldExtGrid(KZPlayer *player)
 {
@@ -726,8 +729,8 @@ static void YieldExtGrid(KZPlayer *player)
 	{
 		return;
 	}
-	char cmd[64];
-	V_snprintf(cmd, sizeof(cmd), "css_ui_click %i gg_close\n", slot);
+	char cmd[128];
+	FormatExternalHudClick(cmd, slot, e.clickEpoch.empty() ? "gg_close" : "gsm_close", e.clickEpoch);
 	interfaces::pEngine->ServerCommand(cmd);
 	KZ_LOG_INFO(LogChannel::General, "[cyb] gsmenu_ext_grid_closed reason=fork_window slot=%i\n", slot);
 }
@@ -793,7 +796,7 @@ void KZ::gsmenu::Cleanup()
 // На kz форк сам рендерит эти меню и держит их персональные сущности,
 // поэтому тот же протокол отдаёт сам форк — GG1 рисует голосование и выбор карт одинаково на kz и
 // 35hp. Команды только с консоли сервера; slot — 0-based слот игрока. Клик уходит обратно
-// командой css_ui_click <slot> <id>, пересоздание сущности — css_ui_reset <slot>.
+// командой css_ui_click <slot> <id> [epoch], пересоздание сущности — css_ui_reset <slot>.
 
 static KZPlayer *ExtPlayer(const CCommandContext &context, const CCommand &args, i32 &slot)
 {
@@ -808,6 +811,25 @@ static KZPlayer *ExtPlayer(const CCommandContext &context, const CCommand &args,
 	}
 	KZPlayer *player = g_pKZPlayerManager->ToPlayer(CPlayerSlot(slot));
 	return (player && player->IsInGame()) ? player : nullptr;
+}
+
+static CCSCustomHudLayout *CreateExtLayout(i32 slot, ExtState &e, const std::string &path, const std::string &clickEpoch)
+{
+	CCSCustomHudLayout *layout = KZ::hud::CreatePrivateLayout();
+	if (!layout)
+	{
+		return nullptr;
+	}
+	CEntityKeyValues *kv = new CEntityKeyValues();
+	kv->SetString("layout", path.c_str());
+	char name[32];
+	V_snprintf(name, sizeof(name), "kzgsext%i", slot);
+	kv->SetString("targetname", name);
+	layout->DispatchSpawn(kv);
+	e.entity = layout;
+	e.layout = path;
+	e.clickEpoch = clickEpoch;
+	return layout;
 }
 
 static CCSCustomHudLayout *ExtLayout(KZPlayer *player, i32 slot)
@@ -826,21 +848,16 @@ static CCSCustomHudLayout *ExtLayout(KZPlayer *player, i32 slot)
 	}
 	// Интерны на исходе — пересоздаём и просим владельца перерисовать всё (как cyber-ui).
 	const std::string page = e.layout;
+	// css_ui_reset перерисовывает то же окно, поэтому сохраняем токен. Клики старой
+	// сущности отсекаются по полному хэндлу, даже если индекс сущности переиспользован.
+	const std::string clickEpoch = e.clickEpoch;
 	const bool capture = e.capture;
 	DestroyExt(player, e);
-	CCSCustomHudLayout *fresh = KZ::hud::CreatePrivateLayout();
+	CCSCustomHudLayout *fresh = CreateExtLayout(slot, e, page, clickEpoch);
 	if (!fresh)
 	{
 		return nullptr;
 	}
-	CEntityKeyValues *kv = new CEntityKeyValues();
-	kv->SetString("layout", page.c_str());
-	char name[32];
-	V_snprintf(name, sizeof(name), "kzgsext%i", slot);
-	kv->SetString("targetname", name);
-	fresh->DispatchSpawn(kv);
-	e.entity = fresh;
-	e.layout = page;
 	if (capture)
 	{
 		fresh->SetInputCaptureEnabled(player->GetPlayerSlot(), true);
@@ -864,15 +881,23 @@ IndexedHudCache &KZ::gsmenu::ExtCacheOf(KZPlayer *player)
 	return g_ext[player->GetPlayerSlot().Get()].writerCache;
 }
 
-CON_COMMAND_F(cyb_ui_open, "cyb_ui_open <slot> <layout> — разметка внешнего владельца игроку (мост форка)", FCVAR_NONE)
+static void OpenExtLayout(const CCommandContext &context, const CCommand &args, bool scoped)
 {
 	i32 slot = -1;
 	KZPlayer *player = ExtPlayer(context, args, slot);
-	if (!player || args.ArgC() < 3 || g_KZPlugin.unloading || !KZHUDService::IsMHUDAvailable())
+	const i32 layoutArg = scoped ? 3 : 2;
+	if (!player || args.ArgC() <= layoutArg || g_KZPlugin.unloading || !KZHUDService::IsMHUDAvailable())
 	{
 		return;
 	}
-	const auto layoutPath = SelectHudLayout(args.Arg(2), args.ArgC() >= 4 ? args.Arg(3) : "", [](const char *path) {
+	const std::string clickEpoch = scoped ? args.Arg(2) : "";
+	if (scoped && !IsHudClickEpoch(clickEpoch))
+	{
+		KZ_LOG_WARN(LogChannel::General, "[cyb] gsmenu_ext_open_failed reason=bad_epoch slot=%i\n", slot);
+		return;
+	}
+	const char *fallback = args.ArgC() > layoutArg + 1 ? args.Arg(layoutArg + 1) : "";
+	const auto layoutPath = SelectHudLayout(args.Arg(layoutArg), fallback, [](const char *path) {
 		return g_pFullFileSystem && g_pFullFileSystem->FileExists(path, "GAME");
 	});
 	if (layoutPath.empty())
@@ -882,19 +907,17 @@ CON_COMMAND_F(cyb_ui_open, "cyb_ui_open <slot> <layout> — разметка в�
 	}
 	ExtState &e = g_ext[slot];
 	DestroyExt(player, e);
-	CCSCustomHudLayout *layout = KZ::hud::CreatePrivateLayout();
-	if (!layout)
-	{
-		return;
-	}
-	CEntityKeyValues *kv = new CEntityKeyValues();
-	kv->SetString("layout", layoutPath.c_str());
-	char name[32];
-	V_snprintf(name, sizeof(name), "kzgsext%i", slot);
-	kv->SetString("targetname", name);
-	layout->DispatchSpawn(kv);
-	e.entity = layout;
-	e.layout = layoutPath;
+	CreateExtLayout(slot, e, layoutPath, clickEpoch);
+}
+
+CON_COMMAND_F(cyb_ui_open, "cyb_ui_open <slot> <layout> — разметка внешнего владельца игроку (мост форка)", FCVAR_NONE)
+{
+	OpenExtLayout(context, args, false);
+}
+
+CON_COMMAND_F(cyb_ui_open_epoch, "cyb_ui_open_epoch <slot> <epoch> <layout> — открыть отдельную версию разметки", FCVAR_NONE)
+{
+	OpenExtLayout(context, args, true);
 }
 
 CON_COMMAND_F(cyb_ui_close, "cyb_ui_close <slot> — снять захват и убрать разметку внешнего владельца", FCVAR_NONE)
@@ -1078,3 +1101,5 @@ CON_COMMAND_F(cyb_ui_var, "cyb_ui_var <slot> <panel> <var> <значение д�
 static CConVar<CUtlString> cyb_ui_version("cyb_ui_version", FCVAR_NONE, "Протокол моста cyb_ui_* (форк cs2kz)", "kz-1");
 
 static CConVar<bool> cyb_ui_layout_fallback("cyb_ui_layout_fallback", FCVAR_NONE, "cyb_ui_open supports mounted-resource fallback", true);
+
+static CConVar<bool> cyb_ui_click_epoch("cyb_ui_click_epoch", FCVAR_NONE, "cyb_ui_open_epoch supports presentation-scoped clicks", true);
