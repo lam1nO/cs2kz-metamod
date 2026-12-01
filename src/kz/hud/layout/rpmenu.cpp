@@ -534,7 +534,7 @@ CCSCustomHudLayout *KZHUDService::EnsureReplayLayout(bool &created)
 	{
 		return (CCSCustomHudLayout *)cached;
 	}
-	CCSCustomHudLayout *layout = utils::CreateEntityByName<CCSCustomHudLayout>("custom_hud_layout");
+	CCSCustomHudLayout *layout = KZ::hud::CreatePrivateLayout();
 	if (!layout)
 	{
 		return NULL;

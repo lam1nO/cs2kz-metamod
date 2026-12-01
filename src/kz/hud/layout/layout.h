@@ -1,6 +1,14 @@
 #pragma once
 #include "kz/hud/kz_hud.h"
 
+namespace KZ::hud
+{
+// Персональный HUD регистрируется до DispatchSpawn и остаётся приватным до удаления сущности.
+CCSCustomHudLayout *CreatePrivateLayout();
+bool IsPrivateLayout(CEntityHandle handle);
+void ForgetPrivateLayout(CEntityHandle handle);
+} // namespace KZ::hud
+
 // Дефолты элементов panorama-худа: X/Y — ПРОЦЕНТЫ от центра, size — пиксели.
 // Не путать с particle-MHUD, где офсеты в его собственных юнитах (префы там отдельные).
 #define LAYOUT_DEF_TIMER_X    0

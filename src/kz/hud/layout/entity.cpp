@@ -12,7 +12,35 @@
 #include "utils/logging.h"
 #include "cs2kz.h"
 
+#include <unordered_set>
+
 #include "tier0/memdbgon.h"
+
+namespace
+{
+std::unordered_set<uint32_t> privateLayouts;
+}
+
+CCSCustomHudLayout *KZ::hud::CreatePrivateLayout()
+{
+	auto *layout = utils::CreateEntityByName<CCSCustomHudLayout>("custom_hud_layout");
+	if (layout)
+	{
+		privateLayouts.insert(layout->GetRefEHandle().ToInt());
+	}
+	return layout;
+}
+
+bool KZ::hud::IsPrivateLayout(CEntityHandle handle)
+{
+	return privateLayouts.find(handle.ToInt()) != privateLayouts.end();
+}
+
+void KZ::hud::ForgetPrivateLayout(CEntityHandle handle)
+{
+	privateLayouts.erase(handle.ToInt());
+}
+
 
 // SetHasClass/SetDialogVariableString возвращают false, когда уже упёрлись в
 // HUD_LAYOUT_MAX_INTERNED_STRINGS (1024, sdk/entity/ccscustomhudlayout.h) — дальше схема
@@ -382,7 +410,7 @@ CCSCustomHudLayout *KZHUDService::EnsureOwnedLayout(bool &created)
 	// Сущность персональная (не общая на сервер): у неё свой набор dialog-переменных/классов
 	// панелей, и транзит чужим гасится KZ::quiet (OwnsLayoutEntity) — общая сущность заставила
 	// бы разных игроков драться за одни и те же значения.
-	CCSCustomHudLayout *layout = utils::CreateEntityByName<CCSCustomHudLayout>("custom_hud_layout");
+	CCSCustomHudLayout *layout = KZ::hud::CreatePrivateLayout();
 	if (!layout)
 	{
 		return NULL;
@@ -456,7 +484,7 @@ void KZHUDService::LayoutCleanup()
 bool KZHUDService::OwnsLayoutEntity(CEntityHandle handle)
 {
 	// Сохранённый родитель дочерней страницы остаётся у того же игрока, пока его окно скрыто.
-	// KZ::quiet гасит все персональные layout-сущности вне этого списка.
+	// KZ::quiet использует этот список для определения владельца персональной сущности.
 	return (this->ownedLayout.IsValid() && this->ownedLayout.ToInt() == handle.ToInt())
 		   || (this->ownedMenuLayout.IsValid() && this->ownedMenuLayout.ToInt() == handle.ToInt())
 		   || (this->trailMenuParent && this->trailMenuParent->layout.IsValid() && this->trailMenuParent->layout.ToInt() == handle.ToInt())

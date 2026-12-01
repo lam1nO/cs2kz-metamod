@@ -13,7 +13,7 @@
 #include "kz/measure/kz_measure.h"
 #include "kz/lead/kz_lead.h"
 #include "kz/ztopwatch/kz_ztopwatch.h"
-#include "kz/hud/kz_hud.h"
+#include "kz/hud/layout/layout.h"
 #include "kz/option/kz_option.h"
 #include "kz/paint/kz_paint.h"
 #include "kz/zones/kz_zones.h" // разыменовываем zonesService (белый список рёбер зон)
@@ -191,14 +191,14 @@ void KZ::quiet::OnCheckTransmit(CCheckTransmitInfo **pInfo, int infoCount)
 			pTransmitInfo->m_pTransmitEdict->Clear(beamEnt->GetEntityIndex().Get());
 		}
 
-		// Сущности panorama-худа: каждому получателю оставляем ТОЛЬКО его собственную.
-		// Без этого на 20 игроках каждый получает 20 сущностей с чужими таймерами —
-		// и трафиком, и мусором на экране.
+		// Панели карты и её скриптов подчиняются штатному сетевому фильтру движка.
+		// Из персональных панелей форка получателю остаются только его собственные.
 		EntityInstanceByClassIter_t iterLayout(NULL, "custom_hud_layout");
 		for (CBaseEntity *layoutEnt = static_cast<CBaseEntity *>(iterLayout.First()); layoutEnt;
 			 layoutEnt = static_cast<CBaseEntity *>(iterLayout.Next()))
 		{
-			if (targetPlayer->hudService->OwnsLayoutEntity(layoutEnt->GetRefEHandle()))
+			const CEntityHandle handle = layoutEnt->GetRefEHandle();
+			if (!KZ::hud::IsPrivateLayout(handle) || targetPlayer->hudService->OwnsLayoutEntity(handle))
 			{
 				continue;
 			}

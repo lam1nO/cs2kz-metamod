@@ -24,7 +24,7 @@
 
 #include "kz/kz.h"
 #include "kz/beam/kz_beam.h"
-#include "kz/hud/kz_hud.h"
+#include "kz/hud/layout/layout.h"
 #include "kz/hud/layout/gsmenu.h"
 #include "kz/invisible/kz_invisible.h"
 #include "kz/jumpstats/kz_jumpstats.h"
@@ -42,7 +42,7 @@
 #include "kz/mappingapi/kz_mappingapi.h"
 #include "kz/zones/kz_zones.h"
 #include "kz/global/kz_global.h"
-#include "kz/hud/kz_hud.h"
+#include "kz/hud/layout/layout.h"
 #include "kz/profile/kz_profile.h"
 #include "kz/pistol/kz_pistol.h"
 #include "kz/recording/kz_recording.h"
@@ -1795,6 +1795,7 @@ void EntListener::OnEntityDeleted(CEntityInstance *pEntity)
 {
 	auto *entity = static_cast<CBaseEntity *>(pEntity);
 	KZ::mapapi::ForgetContextTriggerEntity(entity->GetRefEHandle());
+	KZ::hud::ForgetPrivateLayout(entity->GetRefEHandle());
 	if (KZTriggerService::IsValidTrigger(entity))
 	{
 		hooks::RemoveEntityHooks(entity);

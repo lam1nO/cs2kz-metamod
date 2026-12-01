@@ -802,7 +802,7 @@ CCSCustomHudLayout *KZHUDService::SpawnMenuLayout(bool trail)
 	{
 		return nullptr;
 	}
-	CCSCustomHudLayout *layout = utils::CreateEntityByName<CCSCustomHudLayout>("custom_hud_layout");
+	CCSCustomHudLayout *layout = KZ::hud::CreatePrivateLayout();
 	if (!layout)
 	{
 		return NULL;

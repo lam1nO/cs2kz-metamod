@@ -166,7 +166,7 @@ namespace
 						classes, vars, player->GetPlayerSlot().Get());
 			Destroy(player, w);
 		}
-		CCSCustomHudLayout *layout = utils::CreateEntityByName<CCSCustomHudLayout>("custom_hud_layout");
+		CCSCustomHudLayout *layout = KZ::hud::CreatePrivateLayout();
 		if (!layout)
 		{
 			return nullptr;
@@ -790,7 +790,7 @@ void KZ::gsmenu::Cleanup()
 
 // === Мост cyb_ui_* для CSSharp-плагинов (протокол cyber-ui) =====================================
 //
-// На kz рядом с форком cyber-ui не живёт (фильтр транзита KZ::quiet гасит чужие custom_hud_layout),
+// На kz форк сам рендерит эти меню и держит их персональные сущности,
 // поэтому тот же протокол отдаёт сам форк — GG1 рисует голосование и выбор карт одинаково на kz и
 // 35hp. Команды только с консоли сервера; slot — 0-based слот игрока. Клик уходит обратно
 // командой css_ui_click <slot> <id>, пересоздание сущности — css_ui_reset <slot>.
@@ -828,7 +828,7 @@ static CCSCustomHudLayout *ExtLayout(KZPlayer *player, i32 slot)
 	const std::string page = e.layout;
 	const bool capture = e.capture;
 	DestroyExt(player, e);
-	CCSCustomHudLayout *fresh = utils::CreateEntityByName<CCSCustomHudLayout>("custom_hud_layout");
+	CCSCustomHudLayout *fresh = KZ::hud::CreatePrivateLayout();
 	if (!fresh)
 	{
 		return nullptr;
@@ -882,7 +882,7 @@ CON_COMMAND_F(cyb_ui_open, "cyb_ui_open <slot> <layout> — разметка в�
 	}
 	ExtState &e = g_ext[slot];
 	DestroyExt(player, e);
-	CCSCustomHudLayout *layout = utils::CreateEntityByName<CCSCustomHudLayout>("custom_hud_layout");
+	CCSCustomHudLayout *layout = KZ::hud::CreatePrivateLayout();
 	if (!layout)
 	{
 		return;

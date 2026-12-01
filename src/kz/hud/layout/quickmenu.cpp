@@ -1,3 +1,4 @@
+#include "kz/hud/layout/layout.h"
 #include "kz/hud/layout/quickmenu.h"
 #include "kz/hud/layout/quickmenu_input.h"
 #include "kz/hud/layout/gsmenu.h"
@@ -112,7 +113,7 @@ namespace
 		const f64 now = g_pKZUtils->GetServerGlobals()->curtime;
 		if (now < s.retryAt && s.retryAt - now < 3.0) return nullptr;
 		s.retryAt = now + 2.0;
-		auto layout = utils::CreateEntityByName<CCSCustomHudLayout>("custom_hud_layout");
+		auto layout = KZ::hud::CreatePrivateLayout();
 		if (!layout) return nullptr;
 		auto kv = new CEntityKeyValues();
 		kv->SetString("layout", "panorama/layout/custom_game/cyber/quickmenu.vxml_c");
