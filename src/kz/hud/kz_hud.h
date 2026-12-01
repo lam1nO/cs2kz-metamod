@@ -706,9 +706,9 @@ public:
 	static bool IsMenuSkinsAvailable();
 
 	// === Редактор `!hud` (спека 2026-09-26-hud-editor-options §4.5, layout/editor.cpp) ======
-	// Живёт на ТОЙ ЖЕ сущности, что и окно !options (ownedMenuLayout, разметка cyber/options.xml):
-	// два корня opt_root/edit_root, режим один в момент времени. Открытие редактора закрывает
-	// окно и наоборот. Захват ввода — тот же, пути снятия те же (CloseLayoutMenu/
+	// Редактор занимает ownedMenuLayout. При включённом аддоне MOVEMENT у редактора отдельная
+	// разметка, иначе используется edit_root общего cyber/options.xml. Редактор и окно
+	// настроек закрывают друг друга и при смене разметки пересоздают сущность. Захват ввода — тот же, пути снятия те же (CloseLayoutMenu/
 	// DestroyOwnedMenuLayout гасят и редактор), инвариант CheckMenuCaptureInvariant считает
 	// захват законным при menuOpen || editorOpen.
 	void OpenHudEditor();
@@ -1198,10 +1198,11 @@ private:
 
 	// === Окно !options и редактор !hud — состояние и рендер (layout/menu.cpp, layout/editor.cpp)
 
-	// Сущность меню ЭТОГО игрока (разметка cyber/options.xml) — своя, отдельная от this->ownedLayout
+	// Сущность меню или редактора ЭТОГО игрока — своя, отдельная от this->ownedLayout
 	// (см. комментарий у OpenLayoutMenu). Гасится вместе с ownedLayout везде, где гасится
 	// персистентный худ-стейт. На ней же живёт редактор !hud (editorOpen).
 	CHandle<CBaseEntity> ownedMenuLayout {};
+	bool menuUsesMovementEditor = false;
 	bool menuOpen {};
 	// Дедлайн следующей проверки инварианта захвата (curtime), см. CheckMenuCaptureInvariant.
 	f64 menuCaptureCheckTime {};
@@ -1403,7 +1404,7 @@ private:
 		i32 tone {-1};
 	};
 	TrailPaletteSelection trailPaletteSelections[3] {};
-	CCSCustomHudLayout *SpawnMenuLayout(bool trail);
+	CCSCustomHudLayout *SpawnMenuLayout(bool trail, const char *path = nullptr);
 	bool CanOpenTrailMenu() const;
 	void OpenTrailMenu();
 	void LeaveTrailMenu();
@@ -1411,7 +1412,7 @@ private:
 	void RestoreTrailPalette(const KZOptItem &item);
 	bool HandleTrailPaletteClick(const char *id);
 
-	CCSCustomHudLayout *EnsureMenuLayout(bool &created);
+	CCSCustomHudLayout *EnsureMenuLayout(bool &created, bool editor = false);
 	// Пересоздать закрытую сущность меню, если её интерн-таблицы подошли к лимиту (см. menu.h).
 	void RecycleMenuLayoutIfFull();
 	// Перерисовать активный режим (окно или редактор) вместе с попапами.

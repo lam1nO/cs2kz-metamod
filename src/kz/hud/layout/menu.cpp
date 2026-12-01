@@ -42,6 +42,7 @@
 // по id), подсчёт литералов — scripts/count_interned.py; сущность с разросшимися таблицами
 // пересоздаётся на следующем открытии (RecycleMenuLayoutIfFull).
 #include "kz/hud/layout/layout.h"
+#include "kz/hud/layout/movement_layout.h"
 #include "kz/hud/layout/menu.h"
 #include "kz/hud/native_hud.h"
 #include "kz/hud/layout/gsmenu.h"
@@ -796,7 +797,7 @@ static_function const char *SegVar(i32 row, i32 k)
 
 // === Сущность меню (своя, отдельная от this->ownedLayout) ====================================
 
-CCSCustomHudLayout *KZHUDService::SpawnMenuLayout(bool trail)
+CCSCustomHudLayout *KZHUDService::SpawnMenuLayout(bool trail, const char *path)
 {
 	if (g_KZPlugin.unloading || !KZHUDService::IsMHUDAvailable())
 	{
@@ -808,7 +809,7 @@ CCSCustomHudLayout *KZHUDService::SpawnMenuLayout(bool trail)
 		return NULL;
 	}
 	CEntityKeyValues *pKeyValues = new CEntityKeyValues();
-	pKeyValues->SetString("layout", KZ_MENU_LAYOUT);
+	pKeyValues->SetString("layout", path ? path : KZ_MENU_LAYOUT);
 	char name[32];
 	V_snprintf(name, sizeof(name), trail ? "kztrails%i" : "kzmenu%i", this->player->GetPlayerSlot().Get());
 	pKeyValues->SetString("targetname", name);
@@ -816,23 +817,40 @@ CCSCustomHudLayout *KZHUDService::SpawnMenuLayout(bool trail)
 	return layout;
 }
 
-CCSCustomHudLayout *KZHUDService::EnsureMenuLayout(bool &created)
+CCSCustomHudLayout *KZHUDService::EnsureMenuLayout(bool &created, bool editor)
 {
 	created = false;
 	if (g_KZPlugin.unloading || !KZHUDService::IsMHUDAvailable())
 	{
 		return NULL;
 	}
-	if (CBaseEntity *cached = this->ownedMenuLayout.Get())
+	CBaseEntity *cached = this->ownedMenuLayout.Get();
+	// Пока редактор захватил ввод, перерисовываем только его текущую разметку.
+	if (cached && editor && this->editorOpen)
 	{
 		return (CCSCustomHudLayout *)cached;
 	}
-	CCSCustomHudLayout *layout = this->SpawnMenuLayout(false);
+	const char *editorPath = editor ? KZ::hud::MountedMovementLayout(KZ::hud::MovementLayout::Editor) : nullptr;
+	const bool useMovementEditor = editorPath != nullptr;
+	if (cached)
+	{
+		if (useMovementEditor == this->menuUsesMovementEditor)
+		{
+			return (CCSCustomHudLayout *)cached;
+		}
+		if (this->menuOpen || this->editorOpen)
+		{
+			return nullptr;
+		}
+		this->DestroyOwnedMenuLayout(); // Снимает захват и сбрасывает кэши до смены разметки.
+	}
+	CCSCustomHudLayout *layout = this->SpawnMenuLayout(false, editorPath);
 	if (!layout)
 	{
 		return nullptr;
 	}
 	this->ownedMenuLayout = layout;
+	this->menuUsesMovementEditor = useMovementEditor;
 	created = true;
 	// Диф-кэши — состояние ПРЕДЫДУЩЕЙ сущности (смена карты её не переживает): без сброса в
 	// момент реального создания первое открытие после смены карты решило бы, что всё уже
@@ -890,6 +908,7 @@ void KZHUDService::DestroyOwnedMenuLayout()
 		g_pKZUtils->RemoveEntity(ent);
 	}
 	this->ownedMenuLayout = nullptr;
+	this->menuUsesMovementEditor = false;
 	// Флаги режимов живут на KZPlayer дольше сущности и обязаны сброситься явно, иначе следующая
 	// команда решит, что окно/редактор открыты, и попробует их «закрыть» вместо открытия.
 	// onEdit попапа здесь сознательно не зовём — досинкивать кэш уходящему игроку некому.

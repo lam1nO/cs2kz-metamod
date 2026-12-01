@@ -3,6 +3,8 @@
 // панелей и dialog-переменных. Перенесено с апстрима (src/kz/hud/layout/entity.cpp),
 // расхождения с ним — см. журнал решений задачи (планинг-доки этой ветки, разделы R1/R4).
 #include "kz/hud/layout/layout.h"
+#include "kz/hud/layout/movement_layout.h"
+#include "filesystem.h"
 #include "kz/hud/layout/gsmenu.h"
 #include "kz/hud/layout/panorama_tables.h"
 #include "kz/spec/kz_spec.h" // GetSpectatedPlayer — источник mhudMimicSpec (см. EnsureOwnedLayout)
@@ -41,6 +43,16 @@ void KZ::hud::ForgetPrivateLayout(CEntityHandle handle)
 	privateLayouts.erase(handle.ToInt());
 }
 
+
+static CConVar<bool> kz_movement_addon("kz_movement_addon", FCVAR_NONE,
+	"Use the mounted MOVEMENT add-on for the v2 HUD and native HUD editor", false);
+
+const char *KZ::hud::MountedMovementLayout(MovementLayout kind)
+{
+	return SelectMovementLayout(kz_movement_addon.Get(), kind, [](const char *path) {
+		return g_pFullFileSystem && g_pFullFileSystem->FileExists(path, "GAME");
+	});
+}
 
 // SetHasClass/SetDialogVariableString возвращают false, когда уже упёрлись в
 // HUD_LAYOUT_MAX_INTERNED_STRINGS (1024, sdk/entity/ccscustomhudlayout.h) — дальше схема
@@ -416,7 +428,8 @@ CCSCustomHudLayout *KZHUDService::EnsureOwnedLayout(bool &created)
 		return NULL;
 	}
 	CEntityKeyValues *pKeyValues = new CEntityKeyValues();
-	pKeyValues->SetString("layout", KZ_MHUD_LAYOUT);
+	const char *movementHud = KZ::hud::MountedMovementLayout(KZ::hud::MovementLayout::Hud);
+	pKeyValues->SetString("layout", movementHud ? movementHud : KZ_MHUD_LAYOUT);
 	// targetname по слоту — для опознания сущности в отладчике.
 	char name[32];
 	V_snprintf(name, sizeof(name), "kzmhud%i", this->player->GetPlayerSlot().Get());
