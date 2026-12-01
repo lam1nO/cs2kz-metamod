@@ -13,6 +13,8 @@
 #include "sdk/recipientfilters.h"
 #include "public/networksystem/inetworkmessages.h"
 
+#include <chrono>
+
 // Имена нужны для подсказки о следующей ступени. Текущее звание приходит из сводки сайта.
 static constexpr auto KZ_RANK_COUNT = CybRankSummary::RankCount;
 
@@ -144,15 +146,13 @@ static_function void CybScheduleTagRetry(u64 steamID64)
 	profile->personalTagRetryTime = g_pKZUtils->GetServerGlobals()->realtime + KZ_PERSONAL_TAG_RETRY_DELAY;
 }
 
-// Есть ли неразосланное «цифры рангов изменились». Взводится ТОЛЬКО реальной записью в
-// контроллер (UpdateCompetitiveRank), гасится рассылкой.
+// Общая рассылка нужна после изменения ранга или пересоздания HUD на старте раунда.
 static_global bool s_rankRevealPending = false;
-static_global f32 s_nextRankRevealTime = 0.0f;
+// Время движка сбрасывается при смене карты.
+static_global std::chrono::steady_clock::time_point s_nextRankRevealTime = std::chrono::steady_clock::time_point::min();
 
-// Склейка пачки: после загрузки карты очки приезжают всем игрокам почти одновременно, и
-// без окна это была бы очередь из десятков одинаковых бродкастов подряд. Секунда — на два
-// порядка реже прежних 2 Гц и незаметна человеку, который в этот момент ещё грузится.
-#define RANK_REVEAL_COALESCE_PERIOD 1.0f
+// Ограничиваем частоту общей рассылки рангов в TAB, чтобы уменьшить мигание.
+static constexpr auto RANK_REVEAL_COALESCE_PERIOD = std::chrono::seconds(10);
 
 // «Раскрыть ранги в скорборде». Флаг живёт на клиенте, у сервера его не спросить, поэтому
 // шлём по событиям, когда скорборд клиента создаётся или когда цифра в нём поменялась.
@@ -170,14 +170,12 @@ static_function void PostRankReveal(IRecipientFilter &filter)
 
 void KZProfileService::OnGameFrame()
 {
-	// НЕ таймер: это флаш склеенной пачки изменений рангов. Без изменений — молчим совсем
-	// (прежняя версия слала бродкаст всем каждые 64 тика = 2 раза в секунду бессрочно).
-	// Гейт тем же cvar'ом, что и сам значок: сообщение существует ровно ради него.
+	// Рассылаем только при ожидающем обновлении и включённых рангах в TAB.
 	if (!s_rankRevealPending || !kz_profile_rating_badge_enabled.Get())
 	{
 		return;
 	}
-	f32 now = g_pKZUtils->GetServerGlobals()->realtime;
+	const auto now = std::chrono::steady_clock::now();
 	if (now < s_nextRankRevealTime)
 	{
 		return;
@@ -194,7 +192,7 @@ void KZProfileService::OnPlayerActive()
 	// (ClientActive приходит заново). Адресно ему одному — остальным раскрывать нечего.
 	// Страховка на случай, если клиент не готов принять флаг ровно в эту секунду: его
 	// собственная запись m_iCompetitiveRankType на первом же CheckTransmit взведёт
-	// s_rankRevealPending, и бродкаст догонит его в течение секунды.
+	// s_rankRevealPending, и следующая общая рассылка подстрахует адресную.
 	// Приписка — страховочный путь. Обычно запрос уходит из OnAuthorized (его при late-load
 	// плагина прогоняет по уже аутентифицированным сам PlayerManager::OnLateLoad). Остаётся
 	// ранняя ветка того же OnLateLoad — выход по отсутствию g_pNetworkServerService, когда
@@ -214,14 +212,11 @@ void KZProfileService::OnPlayerActive()
 
 void KZProfileService::OnRoundStart()
 {
-	// Рестарт раунда пересобирает клиентский худ — раскрытие переутверждаем. На KZ это
-	// редкое событие (загрузка карты, mp_restartgame), а не периодический тик.
-	if (!kz_profile_rating_badge_enabled.Get())
+	// Рестарт раунда пересобирает клиентский HUD. Ставим раскрытие в общую очередь.
+	if (kz_profile_rating_badge_enabled.Get())
 	{
-		return;
+		s_rankRevealPending = true;
 	}
-	CBroadcastRecipientFilter filter;
-	PostRankReveal(filter);
 }
 
 void KZProfileService::OnCheckTransmit()
@@ -641,8 +636,6 @@ void KZProfileService::UpdateCompetitiveRank()
 	if (controller->m_iCompetitiveRankType() != 11)
 	{
 		controller->m_iCompetitiveRankType(11);
-		// Единственный источник рассылки «раскрыть ранги»: цифра в скорборде реально
-		// поменялась (новый игрок, новые очки, смена режима) — значит есть что раскрывать.
 		s_rankRevealPending = true;
 	}
 	if (controller->m_iCompetitiveRanking() != rating)
