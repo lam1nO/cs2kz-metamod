@@ -327,6 +327,7 @@ void KZ::quickmenu::Open(KZPlayer *player)
 	KZ::gsmenu::Close(player, "quickmenu");
 	auto layout = Ensure(player, *s);
 	if (!layout || !layout->GetPlayerLayoutState(player->GetPlayerSlot())) return;
+	KZ::gsmenu::YieldScopedCapture(player);
 	s->shown = true;
 	SetMode(player, *s, Mode::Drawer);
 	Render(player, *s, layout);

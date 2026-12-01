@@ -1127,6 +1127,10 @@ void KZHUDService::SetReplayMouse(bool on)
 		return;
 	}
 	CCSCustomHudLayout *layout = (CCSCustomHudLayout *)ent;
+	if (on)
+	{
+		KZ::gsmenu::YieldScopedCapture(this->player);
+	}
 	layout->SetInputCaptureEnabled(this->player->GetPlayerSlot(), on);
 	this->replayMouse = on;
 	ApplyClass(this->player, layout, "replay_card", "mouse", on);
@@ -1144,6 +1148,11 @@ void KZHUDService::SetReplayMouse(bool on)
 		this->RefreshReplayTips();
 	}
 	KZ_LOG_INFO(LogChannel::General, "[cyb] replay_menu_mouse on=%i slot=%i\n", (i32)on, this->player->GetPlayerSlot().Get());
+}
+
+void KZHUDService::YieldReplayMouse()
+{
+	this->SetReplayMouse(false);
 }
 
 // Подсказка времени над каждой из 101 кнопки шкалы — один раз на запись (длительность не меняется).

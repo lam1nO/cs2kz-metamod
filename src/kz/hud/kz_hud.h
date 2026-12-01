@@ -798,6 +798,7 @@ public:
 	// Клик по карточке реплея в режиме мыши : шкала sk0..sk100, строки row_*,
 	// стрелки btn_*, rp_kbd — назад к клавишам. true — клик этой карточки.
 	bool HandleReplayClick(uint32 packedHandle, const char *panelId);
+	void YieldReplayMouse();
 
 private:
 	// Режим мыши карточки: захват курсора на ownedReplayLayout + класс mouse. Снимается явно на
