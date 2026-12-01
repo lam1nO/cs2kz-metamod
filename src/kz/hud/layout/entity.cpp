@@ -479,6 +479,7 @@ void KZHUDService::LayoutCleanup()
 		KZPlayer *player = g_pKZPlayerManager->ToPlayer(CPlayerSlot(i));
 		if (player && player->hudService)
 		{
+			player->hudService->ResetHallCrosshair();
 			player->hudService->DestroyOwnedLayout();
 			// Меню (Task 11) — сущность ОТДЕЛЬНАЯ от ownedLayout выше, с собственным
 			// курсорным захватом: без явного гашения здесь застрявший в режиме курсора
@@ -499,6 +500,7 @@ bool KZHUDService::OwnsLayoutEntity(CEntityHandle handle)
 	// Сохранённый родитель дочерней страницы остаётся у того же игрока, пока его окно скрыто.
 	// KZ::quiet использует этот список для определения владельца персональной сущности.
 	return (this->ownedLayout.IsValid() && this->ownedLayout.ToInt() == handle.ToInt())
+		   || (this->hallCrosshair.layout.IsValid() && this->hallCrosshair.layout.ToInt() == handle.ToInt())
 		   || (this->ownedMenuLayout.IsValid() && this->ownedMenuLayout.ToInt() == handle.ToInt())
 		   || (this->trailMenuParent && this->trailMenuParent->layout.IsValid() && this->trailMenuParent->layout.ToInt() == handle.ToInt())
 		   || (this->ownedReplayLayout.IsValid() && this->ownedReplayLayout.ToInt() == handle.ToInt())

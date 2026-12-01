@@ -3,6 +3,7 @@
 #include "kz/timer/kz_timer.h"
 #include "kz/hud/layout/menu.h"
 #include "kz/hud/native_hud_mask.h"
+#include "kz/hud/hall_crosshair_geometry.h"
 #include "entityhandle.h"
 #include "sdk/entity/cparticlesystem.h"
 #include <optional>
@@ -278,6 +279,25 @@ private:
 	uint32 nativeHudMask {};
 	CHandle<CBasePlayerPawn> nativeHudPawn {};
 	KZ::nativehud::AppliedMask nativeHudApplied {};
+	struct HallCrosshair
+	{
+		KZ::hallcrosshair::Settings settings, pendingSettings;
+		KZ::hallcrosshair::Drawing visible;
+		CHandle<CBaseEntity> layout;
+		std::array<i32, 24> cookies {};
+		u32 received {};
+		u32 failed {};
+		double nextQuery {};
+		double nextFrame {};
+		double nextLayoutCheck {};
+		double lastShot {};
+		i32 shots {};
+		bool querying {};
+		bool ready {};
+	};
+	HallCrosshair hallCrosshair;
+	void DestroyHallCrosshair();
+	void ResetHallCrosshair();
 	// Подавка viewpunch, ПОСЛЕДНЕЕ отправленное этому клиенту состояние. Кэш нужен, чтобы
 	// персональные значения конваров уходили только на смене (не каждый тик) и чтобы
 	// выключение kz_suppress_viewpunch на живом сервере вернуло клиенту ванильные значения.
@@ -448,6 +468,7 @@ public:
 	static void Init();
 	void RefreshNativeHud();
 	void UpdateNativeHud();
+	void UpdateHallCrosshair();
 	void ClearNativeHud();
 	static void ClearAllNativeHuds();
 	// Раунд-старт (в т.ч. первый на новой карте): сброс кэша нижней панели всем игрокам.

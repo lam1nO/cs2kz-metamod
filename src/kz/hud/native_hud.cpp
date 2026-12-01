@@ -109,6 +109,7 @@ void KZHUDService::RefreshNativeHud()
 		}
 	}
 	this->UpdateNativeHud();
+	this->UpdateHallCrosshair();
 	if (this->menuOpen)
 	{
 		this->RenderMenu();

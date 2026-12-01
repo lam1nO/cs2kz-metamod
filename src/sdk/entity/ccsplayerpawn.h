@@ -9,12 +9,22 @@ public:
 	DECLARE_SCHEMA_CLASS_ENTITY(CCSPlayerPawnBase);
 };
 
+class CCSPlayer_AimPunchServices : public CPlayerPawnComponent
+{
+public:
+	DECLARE_SCHEMA_CLASS_ENTITY(CCSPlayer_AimPunchServices)
+	SCHEMA_FIELD(QAngle, m_predictableBaseAngle)
+};
+
 class CCSPlayerPawn : public CCSPlayerPawnBase
 {
 public:
 	DECLARE_SCHEMA_CLASS_ENTITY(CCSPlayerPawn);
 	SCHEMA_FIELD(float, m_ignoreLadderJumpTime)
 	SCHEMA_FIELD(float, m_flVelocityModifier)
+	SCHEMA_FIELD(i32, m_iShotsFired)
+	SCHEMA_FIELD(bool, m_bIsScoped)
+	SCHEMA_FIELD(CCSPlayer_AimPunchServices *, m_pAimPunchServices)
 
 	SCHEMA_FIELD(QAngle, m_angEyeAngles)
 	SCHEMA_FIELD(bool, m_bLeftHanded)
