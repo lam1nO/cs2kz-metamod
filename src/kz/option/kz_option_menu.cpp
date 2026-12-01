@@ -10,6 +10,8 @@
 // cs2menus-меню на старте забега (!zones/!rpmenu/!prac/!goto/джампстаты/реплеи) —
 // снимать его нельзя.
 #include "kz/option/kz_option.h"
+#include "kz/option/movement_menu_contract.h"
+#include "cs2kz.h"
 #include "kz/timer/kz_timer.h"
 #include "kz/hud/kz_hud.h"
 #include "utils/utils.h"
@@ -46,14 +48,150 @@ void KZ::option::InitOptionsMenu()
 	KZTimerService::RegisterEventListener(&s_optionsMenuTimerListener);
 }
 
-// Корень реестра настроек (panorama) — тот же вход, тот же захват ввода, что у `kz_hudmenu`
-// ниже (layout/menu.cpp), но БЕЗ ключа категории: OpenLayoutMenu(NULL) ставит menuCategory=-1 —
-// список всех категорий (HUD + Misc + Jumpstats + наши локальные ветки, все четыре Register()
-// включены в Init-порядок, Task 15), ни одна не выбрана. `kz_hudmenu` ниже, напротив, передаёт
-// ключ HUD-категории и садится сразу на неё (R8) — с этой правки !options и !hudmenu
-// физически разные экраны, а не совпадают на индексе 0.
-// Если panorama-сущность не создалась (аддон не доехал), OpenLayoutMenu сам сообщает об
-// этом игроку в чат ("MHUD - Unavailable") — тишины на команду не остаётся.
+namespace
+{
+	using namespace KZ::movementmenu;
+
+	CConVar<bool> kz_unified_movement_menu("kz_unified_movement_menu", FCVAR_NONE,
+		"Route the default options command to the shared movement menu", false);
+
+	bool NativeMenuReady()
+	{
+		return !g_KZPlugin.unloading && interfaces::pEngine && g_pKZUtils && g_pKZPlayerManager
+			&& utils::IsMapLoaded() && GameEntitySystem() && KZHUDService::IsMHUDAvailable();
+	}
+
+	bool UnifiedMenuAvailable()
+	{
+		return NativeMenuReady() && g_pFullFileSystem && g_pFullFileSystem->FileExists(SettingsLayout, "GAME");
+	}
+
+	KZPlayer *MovementPlayer(int slot, std::uint64_t steamId)
+	{
+		if (slot < 0 || slot >= MAXPLAYERS || steamId == 0)
+		{
+			return nullptr;
+		}
+		KZPlayer *player = g_pKZPlayerManager->ToPlayer(CPlayerSlot(slot));
+		if (!player || !player->IsInGame() || player->GetSteamId64() != steamId || !player->GetController())
+		{
+			return nullptr;
+		}
+		return player;
+	}
+
+	bool ToggleNativeOptions(KZPlayer *player)
+	{
+		if (player->hudService->IsLayoutMenuOpen())
+		{
+			player->hudService->CloseLayoutMenu();
+			return true;
+		}
+		player->hudService->OpenLayoutMenu();
+		return player->hudService->IsLayoutMenuOpen();
+	}
+
+	bool TryRouteOptions(KZPlayer *player)
+	{
+		if (!KZ::option::UsesUnifiedMovementMenu() || !g_pCVar || !g_pCVar->FindConCommand(OptionsCommand).IsValidRef()
+			|| !UnifiedMenuAvailable() || !player->optionService->IsLoaded())
+		{
+			return false;
+		}
+		const int slot = player->GetPlayerSlot().Get();
+		const std::uint64_t steamId = player->GetSteamId64();
+		if (!MovementPlayer(slot, steamId))
+		{
+			return false;
+		}
+		const CEntityHandle handle = player->GetController()->GetRefEHandle();
+		char cmd[96];
+		if (!handle.IsValid() || !FormatOptionsCommand(cmd, slot, steamId, static_cast<std::uint32_t>(handle.ToInt())))
+		{
+			return false;
+		}
+		interfaces::pEngine->ServerCommand(cmd);
+		return true;
+	}
+} // namespace
+
+bool KZ::option::UsesUnifiedMovementMenu()
+{
+	return kz_unified_movement_menu.Get();
+}
+
+#if defined(_WIN32)
+#define MOVEMENT_MENU_EXPORT __declspec(dllexport)
+#else
+#define MOVEMENT_MENU_EXPORT __attribute__((visibility("default")))
+#endif
+
+extern "C" MOVEMENT_MENU_EXPORT int cyb_movement_menu_available_v1()
+{
+	return UnifiedMenuAvailable();
+}
+
+extern "C" MOVEMENT_MENU_EXPORT int cyb_movement_preference_v1(int slot, std::uint64_t steamId, int key, int op, int *value)
+{
+	using namespace KZ::movementmenu;
+	if (!AllowsOperation(key, op) || (op != Action && !value) || (op == Set && !ValidVolume(*value)) || !NativeMenuReady())
+	{
+		return 1;
+	}
+	KZPlayer *player = MovementPlayer(slot, steamId);
+	if (!player)
+	{
+		return 1;
+	}
+	if (key == LegacyOptions)
+	{
+		return ToggleNativeOptions(player) ? 0 : 1;
+	}
+	if (key == OpenEditor)
+	{
+		player->hudService->OpenHudEditor();
+		return player->hudService->IsHudEditorOpen() ? 0 : 1;
+	}
+	KZOptionService *options = player->optionService;
+	if (!options->IsLoaded())
+	{
+		return 1;
+	}
+	if (IsStockHudKey(key))
+	{
+		return 1;
+	}
+	if (key == RecordVolume)
+	{
+		if (op == Set)
+		{
+			options->SetPreferenceFloat("recordVolume", *value / 100.0);
+		}
+		*value = VolumePercent(options->GetPreferenceFloat("recordVolume", 1.0));
+		return 0;
+	}
+	if (key == TimerStopSound)
+	{
+		if (op == Toggle)
+		{
+			player->timerService->ToggleTimerStopSound();
+		}
+		*value = options->GetPreferenceBool("timerStopSound", true);
+		return 0;
+	}
+	const char *pref = key == CheckpointSound ? "checkpointSound" : "teleportSound";
+	bool enabled = options->GetPreferenceBool(pref, true);
+	if (op == Toggle)
+	{
+		enabled = !enabled;
+		options->SetPreferenceBool(pref, enabled);
+	}
+	*value = enabled;
+	return 0;
+}
+
+#undef MOVEMENT_MENU_EXPORT
+
 SCMD(kz_options, SCFL_PLAYER | SCFL_PREFERENCE | SCFL_HELP)
 {
 	KZPlayer *player = g_pKZPlayerManager->ToPlayer(controller);
@@ -61,22 +199,15 @@ SCMD(kz_options, SCFL_PLAYER | SCFL_PREFERENCE | SCFL_HELP)
 	{
 		return true;
 	}
-	// «/options skins» — так !ws (cyber-skins → cyber-menu ForwardTab) открывает окно сразу на вкладке «Скины»;
-	// открытое окно не закрывается, а переключается (layout/menu_skins.cpp).
+	// «/options skins» — старый путь !ws и прямого бинда к встроенной вкладке.
 	if (args && args->ArgC() >= 2 && !V_stricmp(args->Arg(1), "skins"))
 	{
 		player->hudService->OpenLayoutMenuSkins();
 		return true;
 	}
-	// Открытый редактор !hud окно не «переключает», а сменяет: OpenLayoutMenu сам закрывает
-	// редактор (одна сущность — один режим, §4.5).
-	if (player->hudService->IsLayoutMenuOpen())
+	if ((args && args->ArgC() >= 2) || !TryRouteOptions(player))
 	{
-		player->hudService->CloseLayoutMenu();
-	}
-	else
-	{
-		player->hudService->OpenLayoutMenu();
+		ToggleNativeOptions(player);
 	}
 	return true;
 }

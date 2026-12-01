@@ -118,6 +118,7 @@ namespace KZ::gsmenu
 	bool IsOpenBy(KZPlayer *player, const char *owner);
 	// Окно с захватом курсора (своё gw или внешнее — сетка GG1) — худ на это время снят.
 	bool HidesHud(KZPlayer *player);
+	void YieldScopedCapture(KZPlayer *player);
 
 	// Проводка из KZHUDService.
 	bool Owns(KZPlayer *player, CEntityHandle handle);

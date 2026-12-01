@@ -2254,6 +2254,7 @@ void KZHUDService::OpenLayoutMenu(const char *categoryKey)
 		this->player->languageService->PrintChat(true, false, "MHUD - Unavailable");
 		return;
 	}
+	KZ::gsmenu::YieldScopedCapture(this->player);
 	this->menuOpen = true;
 	FindMenuTab(categoryKey, this->menuCategory, this->menuSub);
 	this->menuPopup = MenuPopup::None;
@@ -2269,7 +2270,7 @@ void KZHUDService::OpenLayoutMenu(const char *categoryKey)
 	this->RenderMenu();
 }
 
-void KZHUDService::CloseLayoutMenu()
+void KZHUDService::CloseLayoutMenu(bool notifyEmbedded)
 {
 	// Редактор живёт на той же сущности и под тем же захватом — все пути закрытия окна (смерть,
 	// смена карты, команда) обязаны гасить и его.
@@ -2282,7 +2283,7 @@ void KZHUDService::CloseLayoutMenu()
 		return;
 	}
 	this->LeaveTrailMenu();
-	this->LeaveMenuSkins();
+	this->LeaveMenuSkins(notifyEmbedded);
 	// onEdit закрытия обязан прийти и на этом пути (правка Vector-пункта осела бы только в БД).
 	const KZOptItem *it = this->menuPopupTarget;
 	if (this->menuPopup != MenuPopup::None && this->menuPopup != MenuPopup::Confirm && it && it->onEdit)

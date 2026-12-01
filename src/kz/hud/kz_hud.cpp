@@ -2268,9 +2268,8 @@ SCMD(kz_panel, SCFL_HUD)
 	return true;
 }
 
-// !hud — без аргументов открывает/закрывает !options сразу на вкладке «Худ» (решение владельца 15.10:
-// оттуда «Открыть редактор»; раньше !hud открывал редактор сразу); `panel` — диагностика вместимости
-// центральной HTML-панели. Открытый редактор !hud закрывает и окно не открывает.
+// При включённом общем меню !hud открывает редактор, иначе — нативную вкладку «Худ».
+// Повторная команда закрывает редактор; аргумент `panel` по-прежнему выводит диагностику.
 SCMD(kz_hud, SCFL_HUD | SCFL_PREFERENCE)
 {
 	KZPlayer *player = g_pKZPlayerManager->ToPlayer(controller);
@@ -2283,6 +2282,10 @@ SCMD(kz_hud, SCFL_HUD | SCFL_PREFERENCE)
 		if (player->hudService->IsHudEditorOpen())
 		{
 			player->hudService->CloseHudEditor();
+		}
+		else if (KZ::option::UsesUnifiedMovementMenu())
+		{
+			player->hudService->OpenHudEditor();
 		}
 		else
 		{

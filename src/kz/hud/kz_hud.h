@@ -684,7 +684,7 @@ public:
 	// застревает в режиме курсора НАВСЕГДА в любой из этих ситуаций. Уход в спектейт другого
 	// игрока меню больше НЕ закрывает (спека 2026-09-09-hud-share §6) — там оно работает, а
 	// страховкой от залипшего захвата служит CheckMenuCaptureInvariant().
-	void CloseLayoutMenu();
+	void CloseLayoutMenu(bool notifyEmbedded = true);
 
 	bool IsLayoutMenuOpen() const
 	{
@@ -1425,7 +1425,7 @@ private:
 	// force — заново завести сессию cyber-menu (yield + embed), даже если вкладка уже открыта.
 	void SelectMenuSkins(bool force = false);
 	// Уйти с вкладки «Скины» (смена вкладки, закрытие окна, снос сущности): cyber-menu перестаёт рисовать.
-	void LeaveMenuSkins();
+	void LeaveMenuSkins(bool notifyEmbedded = true);
 	void ForwardMenuEmbedClick(const char *id);
 	void MenuRowAction(i32 row, i32 control, i32 arg);
 	void OpenMenuPopup(MenuPopup kind, const KZOptItem *item);
