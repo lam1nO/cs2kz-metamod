@@ -12,6 +12,7 @@ public:
 class CCSPlayer_AimPunchServices : public CPlayerPawnComponent
 {
 public:
+	virtual ~CCSPlayer_AimPunchServices() = 0;
 	DECLARE_SCHEMA_CLASS_ENTITY(CCSPlayer_AimPunchServices)
 	SCHEMA_FIELD(QAngle, m_predictableBaseAngle)
 };
