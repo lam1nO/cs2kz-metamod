@@ -1,4 +1,5 @@
 #include "kz/hud/layout/quickmenu.h"
+#include "kz/option/kz_option.h"
 // Общее panorama-окно GYMSTRIKE — см. шапку gsmenu.h.
 //
 // Захват ввода (SetInputCaptureEnabled) — как у !options (layout/menu.cpp): включается на
@@ -309,7 +310,7 @@ std::string KZ::gsmenu::Initial(const char *name)
 // Окна форка и сетка GG1 не живут вместе (рисуются друг поверх друга): открытие окна форка
 // просит GG1 закрыть захваченную сетку, захват сетки закрывает окна форка (cyb_ui_capture).
 static bool g_closingForExt[MAXPLAYERS + 1];
-static void YieldExtGrid(KZPlayer *player);
+static void YieldExtGrid(KZPlayer *player, bool releaseImmediately = false);
 
 bool KZ::gsmenu::ShowTable(KZPlayer *player, const Table &t, ClickFn onClick, const char *owner)
 {
@@ -721,7 +722,7 @@ static void DestroyExt(KZPlayer *player, ExtState &e)
 
 // Окно форка открылось — у захваченного внешнего окна нажать его кнопку закрытия.
 // Голосование GG1 (без захвата) живёт рядом с окнами форка — его не трогаем.
-static void YieldExtGrid(KZPlayer *player)
+static void YieldExtGrid(KZPlayer *player, bool releaseImmediately)
 {
 	const i32 slot = player->GetPlayerSlot().Get();
 	if (slot < 0 || slot >= MAXPLAYERS || g_closingForExt[slot])
@@ -736,7 +737,7 @@ static void YieldExtGrid(KZPlayer *player)
 	}
 	char cmd[128];
 	FormatExternalHudClick(cmd, slot, e.clickEpoch.empty() ? "gg_close" : "gsm_close", e.clickEpoch);
-	if (!e.clickEpoch.empty())
+	if (releaseImmediately || !e.clickEpoch.empty())
 	{
 		// Нативное окно получает ввод в этом кадре, до обработки отложенного css_ui_click.
 		((CCSCustomHudLayout *)ent)->SetInputCaptureEnabled(player->GetPlayerSlot(), false);
@@ -749,9 +750,10 @@ static void YieldExtGrid(KZPlayer *player)
 void KZ::gsmenu::YieldScopedCapture(KZPlayer *player)
 {
 	const i32 slot = player->GetPlayerSlot().Get();
-	if (slot >= 0 && slot < MAXPLAYERS && !g_ext[slot].clickEpoch.empty())
+	if (slot >= 0 && slot < MAXPLAYERS
+		&& (!g_ext[slot].clickEpoch.empty() || KZ::option::UsesUnifiedMovementMenu()))
 	{
-		YieldExtGrid(player);
+		YieldExtGrid(player, true);
 	}
 }
 

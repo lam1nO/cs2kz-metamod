@@ -20,6 +20,12 @@ class MovementMenuCaptureTest(unittest.TestCase):
         bridge = (SOURCE / 'gsmenu.cpp').read_text()
         self.assertGreaterEqual(bridge.find('if (!e.capture && !e.clickEpoch.empty())'), 0)
 
+    def test_native_modal_also_releases_unscoped_gg1_after_opt_in(self):
+        bridge = (SOURCE / 'gsmenu.cpp').read_text()
+        handoff = bridge.split('void KZ::gsmenu::YieldScopedCapture(', 1)[1].split('static void CloseForExt(', 1)[0]
+        self.assertTrue('KZ::option::UsesUnifiedMovementMenu()' in handoff)
+        self.assertTrue('YieldExtGrid(player, true)' in handoff)
+
 
 if __name__ == '__main__':
     unittest.main()
