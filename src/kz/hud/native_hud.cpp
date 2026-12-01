@@ -84,6 +84,20 @@ void KZ::nativehud::RegisterMenu(KZOptNode *hud)
 	}
 }
 
+bool KZ::nativehud::ReadOrToggleSetting(KZPlayer *player, unsigned index, bool toggle, int &value)
+{
+	if (index >= KZ_ARRAYSIZE(settings))
+	{
+		return false;
+	}
+	if (toggle)
+	{
+		ToggleSetting(player, index);
+	}
+	value = IsHidden(player, index) != 0;
+	return true;
+}
+
 void KZHUDService::RefreshNativeHud()
 {
 	this->nativeHudMask = 0;

@@ -92,13 +92,17 @@ void KZHUDService::SelectMenuSkins(bool force)
 	this->RenderMenu();
 }
 
-void KZHUDService::LeaveMenuSkins()
+void KZHUDService::LeaveMenuSkins(bool notifyEmbedded)
 {
 	if (!this->menuSkins)
 	{
 		return;
 	}
 	this->menuSkins = false;
+	if (!notifyEmbedded)
+	{
+		return;
+	}
 	char cmd[48];
 	V_snprintf(cmd, sizeof(cmd), "cyb_menu_yield %i\n", this->player->GetPlayerSlot().Get());
 	interfaces::pEngine->ServerCommand(cmd);

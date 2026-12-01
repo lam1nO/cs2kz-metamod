@@ -260,6 +260,7 @@ namespace KZ::option
 	// Регистрация слушателя таймера: старт забега закрывает открытое cs2menus-меню
 	// (иначе NavSelect=E дёргал пункты оставленного меню посреди рана).
 	void InitOptionsMenu();
+	bool UsesUnifiedMovementMenu();
 } // namespace KZ::option
 
 // Регистрация остальных категорий реестра настроек (kz/option/menu/model.h) — каждая зовётся

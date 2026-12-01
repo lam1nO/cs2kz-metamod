@@ -725,14 +725,30 @@ static void YieldExtGrid(KZPlayer *player)
 		return; // окно открыл колбэк закрытия ради сетки — сетку не трогаем, иначе пинг-понг
 	}
 	ExtState &e = g_ext[slot];
-	if (!e.capture || !e.entity.IsValid())
+	CBaseEntity *ent = e.entity.Get();
+	if (!e.capture || !ent)
 	{
 		return;
 	}
 	char cmd[128];
 	FormatExternalHudClick(cmd, slot, e.clickEpoch.empty() ? "gg_close" : "gsm_close", e.clickEpoch);
+	if (!e.clickEpoch.empty())
+	{
+		// Нативное окно получает ввод в этом кадре, до обработки отложенного css_ui_click.
+		((CCSCustomHudLayout *)ent)->SetInputCaptureEnabled(player->GetPlayerSlot(), false);
+		e.capture = false;
+	}
 	interfaces::pEngine->ServerCommand(cmd);
 	KZ_LOG_INFO(LogChannel::General, "[cyb] gsmenu_ext_grid_closed reason=fork_window slot=%i\n", slot);
+}
+
+void KZ::gsmenu::YieldScopedCapture(KZPlayer *player)
+{
+	const i32 slot = player->GetPlayerSlot().Get();
+	if (slot >= 0 && slot < MAXPLAYERS && !g_ext[slot].clickEpoch.empty())
+	{
+		YieldExtGrid(player);
+	}
 }
 
 // Сетка GG1 взяла захват — окно gw и боковое меню форка закрыть, как по ✕.
@@ -942,6 +958,12 @@ CON_COMMAND_F(cyb_ui_capture, "cyb_ui_capture <slot> <0|1> — курсор и �
 	const bool on = V_StringToInt32(args.Arg(2), 0) != 0;
 	if (ent && e.capture != on)
 	{
+		if (on && !e.clickEpoch.empty())
+		{
+			// Новая самостоятельная сессия CyberMenu уже заменила встроенную вкладку.
+			// Запоздалый cyb_menu_yield от закрытия вкладки уничтожил бы новую сессию.
+			player->hudService->CloseLayoutMenu(false);
+		}
 		((CCSCustomHudLayout *)ent)->SetInputCaptureEnabled(player->GetPlayerSlot(), on);
 		e.capture = on;
 		if (on)

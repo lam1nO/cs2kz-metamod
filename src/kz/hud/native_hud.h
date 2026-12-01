@@ -1,5 +1,6 @@
 #pragma once
 
+class KZPlayer;
 struct KZOptNode;
 
 namespace KZ::nativehud
@@ -12,4 +13,5 @@ namespace KZ::nativehud
 	inline constexpr char HideVoiceLabel[] = "HUD CS2 - Hide Voice";
 
 	void RegisterMenu(KZOptNode *hud);
+	bool ReadOrToggleSetting(KZPlayer *player, unsigned index, bool toggle, int &value);
 } // namespace KZ::nativehud

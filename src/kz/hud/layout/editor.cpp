@@ -32,6 +32,7 @@
 #include "kz/hud/hud_format.h"
 #include "kz/hud/share/hud_share.h"
 #include "kz/option/kz_option.h"
+#include "kz/hud/layout/gsmenu.h"
 #include "kz/option/menu/model.h"
 #include "kz/language/kz_language.h"
 #include "kz/mode/kz_mode.h"
@@ -325,6 +326,7 @@ void KZHUDService::OpenHudEditor()
 		this->player->languageService->PrintChat(true, false, "MHUD - Unavailable");
 		return;
 	}
+	KZ::gsmenu::YieldScopedCapture(this->player);
 	this->editorOpen = true;
 	this->editorSelected = -1;
 	this->editorDockLeft = false;
