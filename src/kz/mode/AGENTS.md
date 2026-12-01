@@ -30,3 +30,5 @@ An active run can change tickrate only through two selections of the same rate i
 Apply every HUD editor row's visibility on its first render. Installed Workshop layouts can start with different hidden rows. Check the live BHop list in RU and EN with a published client package.
 
 Match the BHop SSJ chat reference field order and precision. Use blue SSJ, SN and time, muted speed and FJT, green jump and SPJ, and use the SSJ palette for G and SS. Measure FJT and T on the timer's simulation clock at takeoff, including signed FJT for takeoff before a valid airborne start-zone exit.
+
+For a flat-block seam, reproduce the contact with a full player hull in the current CS2 map physics. Preserve genuine walls, platform edges, triggers, and non-world entities. Cover equal-height landing ties in both directions and check a wall control before releasing a geometry correction.

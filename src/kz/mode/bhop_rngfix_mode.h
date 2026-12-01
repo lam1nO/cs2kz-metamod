@@ -38,6 +38,7 @@ namespace KZ::bhop
 		RngTeleportHistory teleports;
 		RngTelehopCandidate<Vector> pending;
 		uint64_t process = 0;
+		uint64_t flatSeamFixes = 0;
 		uint64_t uphillFixes = 0, edgeFixes = 0, downhillFixes = 0, triggerContacts = 0, telehopFixes = 0;
 		uint64_t predictedContacts = 0, suppliedDestinations = 0, suppliedTraces = 0, plainTeleports = 0;
 	};
