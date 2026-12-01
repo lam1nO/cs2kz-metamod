@@ -27,6 +27,7 @@
 #include "kz/option/kz_option.h"
 #include "kz/option/menu/model.h"
 #include "kz/language/kz_language.h"
+#include "kz/mode/kz_bhop.h"
 #include "kz/mode/kz_mode.h"
 #include "kz/style/kz_style.h"
 #include "kz/pistol/kz_pistol.h"
@@ -63,6 +64,15 @@ namespace
 
 	void ModeGetChoices(KZPlayer *player, i64 tag, std::vector<KZChoice> &out)
 	{
+		if (KZ::bhop::Enabled())
+		{
+			const int current = KZ::bhop::PlayerTickrate(player);
+			for (const int rate : {100, 128})
+			{
+				out.push_back({KZ::bhop::ModeForTickrate(rate), rate, nullptr, current == rate});
+			}
+			return;
+		}
 		const char *current = CurrentModeName(player);
 		i64 id = 0;
 		FOR_EACH_VEC(modeInfos, i)
@@ -78,6 +88,10 @@ namespace
 
 	i64 ModeGetCurrent(KZPlayer *player, i64 tag)
 	{
+		if (KZ::bhop::Enabled())
+		{
+			return KZ::bhop::PlayerTickrate(player);
+		}
 		const char *current = CurrentModeName(player);
 		i64 id = 0;
 		FOR_EACH_VEC(modeInfos, i)
@@ -97,6 +111,14 @@ namespace
 
 	void ModeOnPick(KZPlayer *player, i64 tag, i64 id)
 	{
+		if (KZ::bhop::Enabled())
+		{
+			if (id == 100 || id == 128)
+			{
+				KZ::bhop::SelectOptionsTickrate(player, static_cast<int>(id));
+			}
+			return;
+		}
 		i64 idx = 0;
 		FOR_EACH_VEC(modeInfos, i)
 		{

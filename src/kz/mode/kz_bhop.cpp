@@ -5,6 +5,7 @@
 #include "bhop_ssj.h"
 
 #include "kz_mode_vnl.h"
+#include "kz/hud/kz_hud.h"
 #include "kz/language/kz_language.h"
 #include "kz/option/kz_option.h"
 #include "kz/prac/kz_prac.h"
@@ -973,45 +974,71 @@ void KZ::bhop::CleanupMenus()
 	}
 }
 
+namespace
+{
+	void OpenTickrateMenu(KZPlayer *player)
+	{
+		const int current = PlayerTickrate(player);
+		if (!current || !player->GetClient())
+		{
+			return;
+		}
+		if (!g_pMenus)
+		{
+			player->languageService->PrintChat(true, false, "BHOP - Tickrate Unavailable");
+			return;
+		}
+		auto &state = MenuState(player);
+		if (state.handle != kInvalidMenuHandle)
+		{
+			g_pMenus->DestroyMenu(state.handle);
+		}
+		const char *lang = player->languageService->GetLanguage();
+		const auto title = KZLanguageService::PrepareMessageWithLang(lang, "BHOP - Tickrate Menu", current);
+		state.handle = g_pMenus->CreateMenu(MenuType::Html, title.c_str(), &OnTickrateSelected);
+		if (state.handle == kInvalidMenuHandle)
+		{
+			player->languageService->PrintChat(true, false, "BHOP - Tickrate Unavailable");
+			return;
+		}
+		g_pMenus->AddItem(state.handle, "100", "100", current == 100);
+		g_pMenus->AddItem(state.handle, "128", "128", current == 128);
+		state.confirmation.Clear();
+		g_pMenus->SetCloseOnSelect(state.handle, false);
+		g_pMenus->SetMenuKey(state.handle, MenuNavAction::Select, MenuButton::Use);
+		g_pMenus->SetMenuEndCallback(state.handle, [](MenuHandle handle, int slot, MenuEndReason) {
+			if (slot >= 0 && slot <= MAXPLAYERS && g_tickrateMenus[slot].handle == handle)
+			{
+				g_tickrateMenus[slot].confirmation.Clear();
+			}
+		});
+		g_pMenus->DisplayMenu(state.handle, player->GetPlayerSlot().Get(), 0);
+		RefreshTickrateMenu(player, state);
+	}
+}
+
+void KZ::bhop::SelectOptionsTickrate(KZPlayer *player, int rate)
+{
+	if (!Enabled() || !player || !player->GetClient() || (rate != 100 && rate != 128) || PlayerTickrate(player) == rate)
+	{
+		return;
+	}
+	if (!player->timerService->GetTimerRunning() || player->pracService->IsInPrac())
+	{
+		ChangeTickrate(player, rate);
+		return;
+	}
+	// The tickrate picker binds both confirmation presses to the same run and menu session.
+	if (g_pMenus)
+	{
+		player->hudService->CloseLayoutMenu();
+	}
+	OpenTickrateMenu(player);
+}
+
 SCMD(kz_tickrate, SCFL_MODESTYLE)
 {
-	KZPlayer *player = g_pKZPlayerManager->ToPlayer(controller);
-	const int current = PlayerTickrate(player);
-	if (!current || !player->GetClient())
-	{
-		return true;
-	}
-	if (!g_pMenus)
-	{
-		player->languageService->PrintChat(true, false, "BHOP - Tickrate Unavailable");
-		return true;
-	}
-	auto &state = MenuState(player);
-	if (state.handle != kInvalidMenuHandle)
-	{
-		g_pMenus->DestroyMenu(state.handle);
-	}
-	const char *lang = player->languageService->GetLanguage();
-	const auto title = KZLanguageService::PrepareMessageWithLang(lang, "BHOP - Tickrate Menu", current);
-	state.handle = g_pMenus->CreateMenu(MenuType::Html, title.c_str(), &OnTickrateSelected);
-	if (state.handle == kInvalidMenuHandle)
-	{
-		player->languageService->PrintChat(true, false, "BHOP - Tickrate Unavailable");
-		return true;
-	}
-	g_pMenus->AddItem(state.handle, "100", "100", current == 100);
-	g_pMenus->AddItem(state.handle, "128", "128", current == 128);
-	state.confirmation.Clear();
-	g_pMenus->SetCloseOnSelect(state.handle, false);
-	g_pMenus->SetMenuKey(state.handle, MenuNavAction::Select, MenuButton::Use);
-	g_pMenus->SetMenuEndCallback(state.handle, [](MenuHandle handle, int slot, MenuEndReason) {
-		if (slot >= 0 && slot <= MAXPLAYERS && g_tickrateMenus[slot].handle == handle)
-		{
-			g_tickrateMenus[slot].confirmation.Clear();
-		}
-	});
-	g_pMenus->DisplayMenu(state.handle, player->GetPlayerSlot().Get(), 0);
-	RefreshTickrateMenu(player, state);
+	OpenTickrateMenu(g_pKZPlayerManager->ToPlayer(controller));
 	return true;
 }
 

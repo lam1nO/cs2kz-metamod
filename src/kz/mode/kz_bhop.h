@@ -13,6 +13,7 @@ namespace KZ::bhop
 	int PlayerTickrate(KZPlayer *player);
 	void RegisterModes();
 	void CleanupMenus();
+	void SelectOptionsTickrate(KZPlayer *player, int rate);
 	inline constexpr char SsjPreference[] = "bhopSsjOutput";
 	bool SsjChatEnabled(KZPlayer *player);
 	void SetSsjChatEnabled(KZPlayer *player, bool enabled);
