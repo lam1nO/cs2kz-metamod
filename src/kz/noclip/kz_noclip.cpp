@@ -102,7 +102,7 @@ void KZNoclipService::HandleNoclip()
 
 // Commands
 
-SCMD(kz_noclip, SCFL_PLAYER)
+SCMD(kz_noclip, SCFL_PLAYER | SCFL_NO_COOLDOWN)
 {
 	KZPlayer *player = g_pKZPlayerManager->ToPlayer(controller);
 	if (!player->noclipService->IsNoclipping() && !player->timerService->CheckSafeguard(RESET_CONFIRM_NOCLIP))

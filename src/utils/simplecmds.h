@@ -28,7 +28,8 @@ enum
 	SCFL_HUD = 1 << 16,
 	// Пометка «показывать в чат-версии !help» (whitelist). НЕ категория: в
 	// cmdFlagNames не входит, поэтому на console-таблицы по категориям не влияет.
-	SCFL_HELP = 1 << 17
+	SCFL_HELP = 1 << 17,
+	SCFL_NO_COOLDOWN = 1 << 18
 };
 
 #define SCMD_CALLBACK(name) bool name(CCSPlayerController *controller, const CCommand *args)

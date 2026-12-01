@@ -76,8 +76,8 @@ static_global bool CanRunCommand(KZPlayer *player, u64 flags)
 		return false;
 	}
 
-	// Checkpoint commands and measure commands are exempt from the cooldown, since they're expected to be spammed.
-	if (flags & (SCFL_CHECKPOINT | SCFL_MEASURE))
+	// Checkpoint, measure, and explicitly exempt commands can run repeatedly.
+	if (flags & (SCFL_CHECKPOINT | SCFL_MEASURE | SCFL_NO_COOLDOWN))
 	{
 		return true;
 	}

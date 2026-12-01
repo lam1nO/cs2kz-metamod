@@ -282,7 +282,7 @@ void KZPaintService::TryAutoPaint()
 	this->hasLastAutoPaintPosition = true;
 }
 
-SCMD(kz_paint, SCFL_MISC)
+SCMD(kz_paint, SCFL_MISC | SCFL_NO_COOLDOWN)
 {
 	KZPlayer *player = g_pKZPlayerManager->ToPlayer(controller);
 	player->paintService->PlacePaint();
