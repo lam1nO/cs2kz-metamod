@@ -628,6 +628,10 @@ bool KZ::gsmenu::OnClick(KZPlayer *player, uint32 packedHandle, const char *id)
 		// Клик по разметке внешнего владельца — ему в консоль сервера, как это делает cyber-ui.
 		// Не чаще 16 в секунду: CSSharp-обработчик перерисовывает окно на каждый клик.
 		ExtState &e = g_ext[slot];
+		if (!e.capture && !e.clickEpoch.empty())
+		{
+			return true;
+		}
 		const f64 now = g_pKZUtils->GetServerGlobals()->curtime;
 		// curtime с каждой карты начинается заново: окно с прошлой карты оказалось бы «в будущем»
 		// и никогда не сбросилось — все клики по сетке GG1 молча отбрасывались до реконнекта.
@@ -963,6 +967,7 @@ CON_COMMAND_F(cyb_ui_capture, "cyb_ui_capture <slot> <0|1> — курсор и �
 			// Новая самостоятельная сессия CyberMenu уже заменила встроенную вкладку.
 			// Запоздалый cyb_menu_yield от закрытия вкладки уничтожил бы новую сессию.
 			player->hudService->CloseLayoutMenu(false);
+			player->hudService->YieldReplayMouse();
 		}
 		((CCSCustomHudLayout *)ent)->SetInputCaptureEnabled(player->GetPlayerSlot(), on);
 		e.capture = on;
