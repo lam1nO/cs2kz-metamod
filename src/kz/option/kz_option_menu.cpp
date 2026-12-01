@@ -67,7 +67,7 @@ namespace
 		return NativeMenuReady() && g_pFullFileSystem && g_pFullFileSystem->FileExists(SettingsLayout, "GAME");
 	}
 
-	KZPlayer *MovementPlayer(int slot, std::uint64_t steamId)
+	KZPlayer *FindMovementMenuPlayer(int slot, std::uint64_t steamId)
 	{
 		if (slot < 0 || slot >= MAXPLAYERS || steamId == 0)
 		{
@@ -101,7 +101,7 @@ namespace
 		}
 		const int slot = player->GetPlayerSlot().Get();
 		const std::uint64_t steamId = player->GetSteamId64();
-		if (!MovementPlayer(slot, steamId))
+		if (!FindMovementMenuPlayer(slot, steamId))
 		{
 			return false;
 		}
@@ -139,7 +139,7 @@ extern "C" MOVEMENT_MENU_EXPORT int cyb_movement_preference_v1(int slot, std::ui
 	{
 		return 1;
 	}
-	KZPlayer *player = MovementPlayer(slot, steamId);
+	KZPlayer *player = FindMovementMenuPlayer(slot, steamId);
 	if (!player)
 	{
 		return 1;
