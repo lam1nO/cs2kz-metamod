@@ -320,14 +320,14 @@ void KZHUDService::OpenHudEditor()
 	{
 		return;
 	}
-	// Одна сущность — один режим (§4.5): окно закрывается, захват переходит редактору.
+	// Сначала снимаем захват настроек, затем редактор может выбрать свою разметку.
 	if (this->menuOpen)
 	{
 		this->CloseLayoutMenu();
 	}
 	this->RecycleMenuLayoutIfFull();
 	bool created = false;
-	CCSCustomHudLayout *layout = this->EnsureMenuLayout(created);
+	CCSCustomHudLayout *layout = this->EnsureMenuLayout(created, true);
 	if (!layout)
 	{
 		KZ_LOG_WARN(LogChannel::General, "[cyb] hud_editor_open_denied reason=%s slot=%i\n",
@@ -402,16 +402,23 @@ void KZHUDService::CloseHudEditor()
 
 void KZHUDService::RenderEditor()
 {
-	bool created = false;
-	CCSCustomHudLayout *layout = this->EnsureMenuLayout(created);
-	if (!layout || !this->editorOpen)
+	if (!this->editorOpen)
 	{
 		return;
 	}
-	this->SetMenuBoolClass(layout, "opt_root", "hidden", this->menuApplied.optHidden, true);
+	bool created = false;
+	CCSCustomHudLayout *layout = this->EnsureMenuLayout(created, true);
+	if (!layout)
+	{
+		return;
+	}
+	if (!this->menuUsesMovementEditor)
+	{
+		this->SetMenuBoolClass(layout, "opt_root", "hidden", this->menuApplied.optHidden, true);
+	}
 	this->SetMenuBoolClass(layout, "edit_root", "hidden", this->menuApplied.editHidden, false);
 	// Худ v2: реплика нового оформления (x2_*) включается классом корня редактора — старые версии
-	// KZ его не ставят и видят прежнюю реплику (x_*) из того же options.xml.
+	// KZ его не ставят и видят прежнюю реплику (x_*) в исходной разметке.
 	this->SetMenuBoolClass(layout, "edit_root", "hud2", this->menuApplied.editHud2, true);
 
 	const char *lang = this->player->languageService->GetLanguage();
