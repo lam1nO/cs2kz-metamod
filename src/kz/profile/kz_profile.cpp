@@ -342,15 +342,17 @@ void KZProfileService::RefreshRecordPlaytime()
 
 	static u64 nextRequestId = 0;
 	const u64 requestId = this->recordPlaytimeRequestId = ++nextRequestId;
-	auto finish = [steamID, requestId](bool qualifies)
+	const CPlayerSlot slot = this->player->GetPlayerSlot();
+	auto finish = [slot, steamID, requestId](bool qualifies)
 	{
-		KZPlayer *player = g_pKZPlayerManager->SteamIdToPlayer(steamID);
+		KZPlayer *player = g_pKZPlayerManager->ToPlayer(slot);
 		if (!player || player->profileService->recordPlaytimeRequestId != requestId)
 		{
 			return;
 		}
 		player->profileService->recordPlaytimeRequestId = 0;
-		player->profileService->recordPlaytimeConfirmed = qualifies;
+		player->profileService->recordPlaytimeConfirmed =
+			qualifies && player->IsAuthenticated() && player->GetSteamId64() == steamID;
 	};
 	HTTP::Request request(HTTP::Method::GET, url);
 	request.Send(

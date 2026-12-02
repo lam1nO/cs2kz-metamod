@@ -54,4 +54,15 @@ assert jump_replay.index("circularRecording->jumps.push_back") < jump_replay.ind
 assert jump_replay.index("CanRegisterRecords()") < jump_replay.index("jumpRecorders.push_back")
 
 submission = function("timer/submission.cpp", "RunSubmission::RunSubmission(")
-assert submission.index("this->global &= player->HasVerifiedPrime()") < submission.index("SubmitGlobal()")
+assert submission.index("verifiedPrime = player->HasVerifiedPrime()") < submission.index("this->global &= verifiedPrime")
+assert submission.index("this->global &= verifiedPrime") < submission.index("SubmitGlobal()")
+assert "this->submitEligible && verifiedPrime" in submission
+
+access = function("kz_player.cpp", "bool KZPlayer::CanRegisterRecords()")
+assert "IsAuthenticated() && (this->hasPrime || this->profileService->HasRecordPlaytime())" in access
+refresh = function("profile/kz_profile.cpp", "void KZProfileService::RefreshRecordPlaytime()")
+assert refresh.index("recordPlaytimeRequestId != requestId") < refresh.index("recordPlaytimeRequestId = 0")
+assert "qualifies && player->IsAuthenticated() && player->GetSteamId64() == steamID" in refresh
+assert 'response.status == 200 && Json(response.Body().value_or("")).Get("totalSec", totalSeconds)' in refresh
+assert "requiredSeconds = 50 * 60 * 60" in refresh
+assert "totalSeconds >= requiredSeconds" in refresh

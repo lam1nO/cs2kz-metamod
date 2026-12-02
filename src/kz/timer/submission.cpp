@@ -228,7 +228,8 @@ RunSubmission::RunSubmission(KZPlayer *player)
 	// Metadata
 	this->metadata = player->timerService->GetCurrentRunMetadata().Get();
 
-	this->global &= player->HasVerifiedPrime();
+	const bool verifiedPrime = player->HasVerifiedPrime();
+	this->global &= verifiedPrime;
 	this->submitEligible = stylesAllowedInMode && !player->anticheatService->isBanned && player->IsAuthenticated();
 	if (!this->submitEligible)
 	{
@@ -252,7 +253,7 @@ RunSubmission::RunSubmission(KZPlayer *player)
 	// Отправляем ран в Cyber-инджест (write-ahead + отправка внутри; не влияет на local/global submit)
 	this->ticketCampaign = CybEmitter::CaptureTicketCampaign();
 	this->ticketEligible =
-		CybTickets::Eligible(!this->ticketCampaign.empty(), this->submitEligible,
+		CybTickets::Eligible(!this->ticketCampaign.empty(), this->submitEligible && verifiedPrime,
 							 player->timerService->GetValidTimer(), player->pracService->IsInPrac(), this->course.number, this->styles.size());
 	if (stylesAllowedInMode)
 	{
