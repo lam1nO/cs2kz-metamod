@@ -31,8 +31,8 @@
 	}
 	"Record Not Registered"
 	{
-		"en"		"Record not registered"
-		"ru"		"Рекорд не зарегистрирован"
+		"en"		"Record not registered. Get Prime Status in CS2 or play {green}50+{default} hours on gymstrike.net servers."
+		"ru"		"Рекорд не зарегистрирован. Приобретите прайм в CS2 или сыграйте {green}50+{default} часов на серверах gymstrike.net"
 	}
 	"Replay - Prime Required"
 	{
