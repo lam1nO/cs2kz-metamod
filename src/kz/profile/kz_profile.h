@@ -27,6 +27,9 @@ public:
 		personalTagRequested = false;
 		personalTagRetryTime = 0.0f;
 		personalTagRetryUsed = false;
+		recordPlaytimeConfirmed = false;
+		recordPlaytimeRequestId = 0;
+		nextRecordPlaytimeRefresh = 0.0f;
 	}
 
 	char clanTag[32] {};
@@ -43,6 +46,9 @@ private:
 	std::optional<CybRankSummary::Rating> rating;
 	u64 ratingRequestId = 0;
 	f32 postFinishRatingRefresh = 0.0f;
+	bool recordPlaytimeConfirmed = false;
+	u64 recordPlaytimeRequestId = 0;
+	f32 nextRecordPlaytimeRefresh = 0.0f;
 
 public:
 	// Персональный тег уже проставлен в этой жизни игрока. Нужен, потому что штатно тег
@@ -70,6 +76,11 @@ public:
 	bool personalTagRetryUsed = false;
 
 	void RequestRating();
+	void RefreshRecordPlaytime();
+	bool HasRecordPlaytime() const
+	{
+		return recordPlaytimeConfirmed;
+	}
 	// Персональная приписка у ника: GET {cybEmitUrl}/ingest/v1/players/<steamid64>/tag
 	// (ServerTokenGuard, ответ {"tag": {...}|null}). Fail-soft: любой отказ = приписки нет,
 	// ранговый тег работает как раньше. Зовётся на аутентификации, на OnPlayerActive (страховка

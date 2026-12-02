@@ -228,6 +228,7 @@ RunSubmission::RunSubmission(KZPlayer *player)
 	// Metadata
 	this->metadata = player->timerService->GetCurrentRunMetadata().Get();
 
+	this->global &= player->HasVerifiedPrime();
 	this->submitEligible = stylesAllowedInMode && !player->anticheatService->isBanned && player->IsAuthenticated();
 	if (!this->submitEligible)
 	{

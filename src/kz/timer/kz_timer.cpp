@@ -535,7 +535,7 @@ bool KZTimerService::TimerEnd(const KZCourseDescriptor *courseDesc)
 	if (!this->player->GetPlayerPawn()->IsBot())
 	{
 		RunSubmission *submission = nullptr;
-		if (this->player->HasVerifiedPrime())
+		if (this->player->CanRegisterRecords())
 		{
 			submission = RunSubmission::Create(this->player);
 			// Ран ушёл в инджест платформы (CybEmitter) — с малым лагом подтянуть NUB-очки/звание.

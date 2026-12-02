@@ -8,6 +8,7 @@
 #include "kz/mode/kz_mode.h"
 #include "kz/option/kz_option.h"
 #include "kz/outbox/kz_outbox.h"
+#include "kz/profile/kz_profile.h"
 #include "kz/recording/kz_recording.h"
 #include "kz/replays/compression.h"
 #include "kz/replays/cyb_replay_common.h"
@@ -732,8 +733,8 @@ bool KZPartialReplay::MakeKey(KZPlayer *player, i32 courseNumber, Key &out)
 void KZPartialReplay::SaveOnDisconnect(KZPlayer *player, const Key &key, std::string &outPartialId)
 {
 	outPartialId.clear();
-	// На disconnect движок уже может снять Steam-аутентификацию. Используем подтверждённую лицензию сессии.
-	if (!player->hasPrime)
+	// На disconnect движок уже может снять аутентификацию. Ключ проверен в MakeKey.
+	if (!player->hasPrime && !player->profileService->HasRecordPlaytime())
 	{
 		return;
 	}
@@ -823,7 +824,7 @@ void KZPartialReplay::SaveOnDisconnect(KZPlayer *player, const Key &key, std::st
 
 void KZPartialReplay::ResumeAfterRestore(KZPlayer *player, const Key &key, const std::string &partialId, f64 restoredTime)
 {
-	if (partialId.empty() || !KZRecordingService::fileWriter || !player->HasVerifiedPrime())
+	if (partialId.empty() || !KZRecordingService::fileWriter || !player->MayRegisterRecordsBeforeRunEnd())
 	{
 		return;
 	}

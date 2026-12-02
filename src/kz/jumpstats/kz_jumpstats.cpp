@@ -1148,7 +1148,7 @@ void KZJumpstatsService::EndJump()
 	// Античит прыжок всё равно смотрит.
 	if (!this->player->pracService->IsInPrac())
 	{
-		if (this->player->HasVerifiedPrime())
+		if (this->player->CanRegisterRecords())
 		{
 			KZJumpstatsService::AnnounceJump(jump);
 		}

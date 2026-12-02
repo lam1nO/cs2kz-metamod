@@ -120,8 +120,8 @@ void KZRecordingService::OnTimerStart()
 	{
 		return;
 	}
-	// Пока Steam или global ещё могут подтвердить Prime, сохраняем начало рана в рекордере.
-	if (!this->player->HasVerifiedPrime() && this->player->authAuthorized && !KZGlobalService::MayBecomeAvailable())
+	// Право на запись может подтвердиться во время рана. Начало нужно сохранить сразу.
+	if (!this->player->MayRegisterRecordsBeforeRunEnd())
 	{
 		return;
 	}
@@ -230,7 +230,7 @@ void KZRecordingService::OnTimerEnd()
 	{
 		return;
 	}
-	if (!this->player->HasVerifiedPrime())
+	if (!this->player->CanRegisterRecords())
 	{
 		this->OnTimerStop();
 		return;
@@ -359,8 +359,8 @@ void KZRecordingService::OnJumpFinish(Jump *jump)
 	// У jump-рекордеров порог DistanceTier_None и полный формат, то есть для них ничего
 	// не изменилось.
 	this->PushToRecorders(rpJump, RecorderType::Both);
-	// Кольцевой буфер нужен для доказательств античита, пользовательский реплей требует Prime.
-	if (!this->player->HasVerifiedPrime())
+	// Доказательства античита собираются независимо от допуска к записи результата.
+	if (!this->player->CanRegisterRecords())
 	{
 		return;
 	}

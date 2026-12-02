@@ -724,7 +724,7 @@ void KZ::jumptop::OnJumpFinish(KZPlayer *player, Jump *jump)
 	const bool nopre = KZ::style::HasNopre(player);
 	i32 block = (i32)jump->GetBlock();
 	i32 direction = jump->GetDirection();
-	const bool canRegister = player->HasVerifiedPrime();
+	const bool canRegister = player->CanRegisterRecords();
 	bool categories[2] = {true, block > 0};
 	bool isPB[2] = {};
 	for (i32 c = 0; c < 2; c++)

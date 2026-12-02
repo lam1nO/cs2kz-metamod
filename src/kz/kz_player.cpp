@@ -213,6 +213,18 @@ void KZPlayer::OnPlayerFullyConnect()
 	KZ::player_config::Observe(this);
 }
 
+bool KZPlayer::CanRegisterRecords()
+{
+	return this->IsAuthenticated() && (this->hasPrime || this->profileService->HasRecordPlaytime());
+}
+
+bool KZPlayer::MayRegisterRecordsBeforeRunEnd()
+{
+	return !this->IsFakeClient()
+		&& (this->CanRegisterRecords() || !this->authAuthorized || KZGlobalService::MayBecomeAvailable()
+			|| *KZOptionService::GetOptionStr("cybEmitUrl", ""));
+}
+
 bool KZPlayer::RequirePrimeForReplay()
 {
 	if (this->HasVerifiedPrime())
@@ -232,6 +244,7 @@ void KZPlayer::OnAuthorized()
 	// Персональная приписка у ника: основной момент запроса — здесь, steamID уже подтверждён
 	// (без него ручка платформы бессмысленна). Один запрос за сессию, см. RequestPersonalTag.
 	this->profileService->RequestPersonalTag();
+	this->profileService->RefreshRecordPlaytime();
 	// Мост GG1 — путь ПОЗДНЕЙ аутентификации: Steam подтвердил тикет уже после входа
 	// в игру (эмит с OnPlayerActive ушёл со steamId64=0 и был пропущен). Обычный ранний
 	// auth приходит, пока клиент ещё качает карту (signon < FULL), — тогда этот вызов

@@ -1,4 +1,4 @@
-"""Verify the Prime gate precedes result side effects in each entry path."""
+"""Verify the record access gate precedes result side effects in each entry path."""
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -12,7 +12,7 @@ def function(path, signature):
 
 
 timer = function("timer/kz_timer.cpp", "bool KZTimerService::TimerEnd(")
-assert timer.index("HasVerifiedPrime()") < timer.index("RunSubmission::Create")
+assert timer.index("CanRegisterRecords()") < timer.index("RunSubmission::Create")
 assert timer.index("timerRunning = false") < timer.index("Record Not Registered")
 assert timer.index("Record Not Registered") < timer.index("KZ::analytics::OnRunFinished")
 assert timer.index("KZ::analytics::OnRunFinished") < timer.index('InvalidateCurrent("finish")')
@@ -22,16 +22,17 @@ for method, effect in [
     ("OnTimerEnd", "recorder.End("),
 ]:
     body = function("recording/events.cpp", f"void KZRecordingService::{method}(")
-    assert body.index("HasVerifiedPrime()") < body.index(effect)
+    gate = "MayRegisterRecordsBeforeRunEnd()" if method == "OnTimerStart" else "CanRegisterRecords()"
+    assert body.index(gate) < body.index(effect)
 
 restore = function("savedrun/kz_partial_replay.cpp", "void KZPartialReplay::ResumeAfterRestore(")
-assert restore.index("HasVerifiedPrime()") < restore.index("runRecorders.push_back")
+assert restore.index("MayRegisterRecordsBeforeRunEnd()") < restore.index("runRecorders.push_back")
 
 jump = function("jumpstats/kz_jumpstats.cpp", "void KZJumpstatsService::EndJump(")
-assert jump.index("HasVerifiedPrime()") < jump.index("AnnounceJump(")
+assert jump.index("CanRegisterRecords()") < jump.index("AnnounceJump(")
 assert jump.index("anticheatService->OnJumpFinish") < jump.index("KZ::jumptop::OnJumpFinish")
 top = function("jumpstats/jumptop.cpp", "void KZ::jumptop::OnJumpFinish(")
-assert top.index("HasVerifiedPrime()") < top.index("SubmitPB(")
+assert top.index("CanRegisterRecords()") < top.index("SubmitPB(")
 assert top.index("Record Not Registered") < top.index("MarkJumpForJumptop(")
 
 record = function("recording/kz_recording.cpp", "SCMD(kz_rpsave,")
@@ -49,5 +50,8 @@ for signature in ["void CybReplayDownload::RequestAndPlay(", "void CybReplayDown
 
 
 jump_replay = function("recording/events.cpp", "void KZRecordingService::OnJumpFinish(")
-assert jump_replay.index("circularRecording->jumps.push_back") < jump_replay.index("HasVerifiedPrime()")
-assert jump_replay.index("HasVerifiedPrime()") < jump_replay.index("jumpRecorders.push_back")
+assert jump_replay.index("circularRecording->jumps.push_back") < jump_replay.index("CanRegisterRecords()")
+assert jump_replay.index("CanRegisterRecords()") < jump_replay.index("jumpRecorders.push_back")
+
+submission = function("timer/submission.cpp", "RunSubmission::RunSubmission(")
+assert submission.index("this->global &= player->HasVerifiedPrime()") < submission.index("SubmitGlobal()")

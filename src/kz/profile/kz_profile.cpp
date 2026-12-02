@@ -317,6 +317,53 @@ void KZProfileService::RequestRating()
 	request.Send(onResponse, onError);
 }
 
+void KZProfileService::RefreshRecordPlaytime()
+{
+	const f32 now = g_pKZUtils->GetServerGlobals()->realtime;
+	if (this->recordPlaytimeConfirmed || this->recordPlaytimeRequestId || now < this->nextRecordPlaytimeRefresh
+		|| !this->player->IsAuthenticated() || this->player->hasPrime)
+	{
+		return;
+	}
+
+	// Ответ API кэшируется на 60 секунд. Повторяем проверку и в текущей сессии.
+	this->nextRecordPlaytimeRefresh = now + 60.0f + RandomFloat(0.0f, 5.0f);
+	const u64 steamID = this->player->GetSteamId64();
+	std::string url = KZOptionService::GetOptionStr("cybEmitUrl", "");
+	if (steamID == 0 || url.empty())
+	{
+		return;
+	}
+	if (url.back() == '/')
+	{
+		url.pop_back();
+	}
+	url += "/v1/players/" + std::to_string(steamID) + "/playtime";
+
+	static u64 nextRequestId = 0;
+	const u64 requestId = this->recordPlaytimeRequestId = ++nextRequestId;
+	auto finish = [steamID, requestId](bool qualifies)
+	{
+		KZPlayer *player = g_pKZPlayerManager->SteamIdToPlayer(steamID);
+		if (!player || player->profileService->recordPlaytimeRequestId != requestId)
+		{
+			return;
+		}
+		player->profileService->recordPlaytimeRequestId = 0;
+		player->profileService->recordPlaytimeConfirmed = qualifies;
+	};
+	HTTP::Request request(HTTP::Method::GET, url);
+	request.Send(
+		[finish](HTTP::Response response)
+		{
+			constexpr u64 requiredSeconds = 50 * 60 * 60;
+			u64 totalSeconds = 0;
+			finish(response.status == 200 && Json(response.Body().value_or("")).Get("totalSec", totalSeconds)
+				   && totalSeconds >= requiredSeconds);
+		},
+		[finish]() { finish(false); });
+}
+
 void KZProfileService::RequestPersonalTag()
 {
 	// Кэш на сессию: приписку меняет админка, а не игра, и «применится по следующему заходу» —
@@ -580,6 +627,7 @@ void KZProfileService::UpdateClantag()
 
 void KZProfileService::OnPhysicsSimulatePost()
 {
+	this->RefreshRecordPlaytime();
 	// Персональная приписка не ждёт очков: ставим, как только контроллер игрока готов её принять
 	// (UpdateClantag сам отсеет ещё не подключённого — тогда пробуем на следующем тике).
 	// Проверка — сравнение байта, без аллокаций и без сети: она крутится на каждом тике.

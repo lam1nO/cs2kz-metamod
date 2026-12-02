@@ -99,6 +99,8 @@ public:
 	{
 		return this->hasPrime && this->IsAuthenticated();
 	}
+	bool CanRegisterRecords();
+	bool MayRegisterRecordsBeforeRunEnd();
 	bool RequirePrimeForReplay();
 
 	virtual void OnPhysicsSimulate() override;
