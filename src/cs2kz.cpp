@@ -1,5 +1,6 @@
 #include "kz/analytics/kz_analytics.h"
 #include "cs2kz.h"
+#include "kz/anticheat/wheel_input_v1.h"
 
 #include "entity2/entitysystem.h"
 #include "steam/steam_gameserver.h"
@@ -228,8 +229,18 @@ bool KZPlugin::Load(PluginId id, ISmmAPI *ismm, char *error, size_t maxlen, bool
 	return true;
 }
 
+#ifndef _WIN32
+extern "C" __attribute__((visibility("default"))) int
+cyb_wheel_input_configure_v1(std::uint64_t slots, cyb_wheel_input::Callback callback)
+{
+	cyb_wheel_input::Set(g_KZPlugin.unloading ? 0 : slots, callback);
+	return g_KZPlugin.unloading ? 0 : 1;
+}
+#endif
+
 bool KZPlugin::Unload(char *error, size_t maxlen)
 {
+	cyb_wheel_input::Set(0, nullptr);
 	// Resolve deferred alert bodies on the main thread before writer/DB/outbox teardown.
 	KZ::analytics::FlushPendingEvidence();
 	this->unloading = true;
