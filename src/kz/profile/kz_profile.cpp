@@ -14,6 +14,8 @@
 #include "public/networksystem/inetworkmessages.h"
 
 #include <chrono>
+#include <cstdio>
+#include <ctime>
 
 // Имена нужны для подсказки о следующей ступени. Текущее звание приходит из сводки сайта.
 static constexpr auto KZ_RANK_COUNT = CybRankSummary::RankCount;
@@ -366,6 +368,100 @@ void KZProfileService::RefreshRecordPlaytime()
 		[finish]() { finish(false); });
 }
 
+// The entitlement API serializes endsAt as UTC YYYY-MM-DDTHH:mm:ss.sssZ.
+static std::chrono::milliseconds ParseRecordSubscriptionExpiry(const std::string &value)
+{
+	if (value.size() != 24 || value[19] != '.' || value[23] != 'Z' || value.find_first_not_of("0123456789", 20) != 23)
+	{
+		return {};
+	}
+	std::tm utc {};
+	if (std::sscanf(value.c_str(), "%4d-%2d-%2dT%2d:%2d:%2d", &utc.tm_year, &utc.tm_mon, &utc.tm_mday, &utc.tm_hour, &utc.tm_min,
+					&utc.tm_sec) != 6)
+	{
+		return {};
+	}
+	utc.tm_year -= 1900;
+	utc.tm_mon -= 1;
+#ifdef _WIN32
+	const auto seconds = _mkgmtime(&utc);
+#else
+	const auto seconds = timegm(&utc);
+#endif
+	char canonical[20] {};
+	if (seconds < 0 || !std::strftime(canonical, sizeof(canonical), "%Y-%m-%dT%H:%M:%S", &utc) || value.compare(0, 19, canonical) != 0)
+	{
+		return {};
+	}
+	return std::chrono::seconds(seconds) + std::chrono::milliseconds(std::stoi(value.substr(20, 3)));
+}
+
+bool KZProfileService::HasActiveRecordSubscription() const
+{
+	return this->recordSubscriptionExpiresAt.count() > 0 && std::chrono::steady_clock::now() < this->recordSubscriptionFreshUntil
+		&& this->recordSubscriptionExpiresAt
+			   > std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch());
+}
+
+void KZProfileService::RefreshRecordSubscription()
+{
+	const auto now = std::chrono::steady_clock::now();
+	if (now < this->nextRecordSubscriptionRefresh || !this->player->IsAuthenticated() || this->player->hasPrime)
+	{
+		return;
+	}
+	this->nextRecordSubscriptionRefresh = now + std::chrono::seconds(60 + static_cast<int>(RandomFloat(0.0f, 5.0f)));
+
+	const u64 steamID = this->player->GetSteamId64();
+	std::string url = KZOptionService::GetOptionStr("cybEmitUrl", "");
+	const char *token = KZOptionService::GetOptionStr("cybEmitToken", "");
+	if (steamID == 0 || url.empty() || !token || !*token)
+	{
+		return;
+	}
+	if (url.back() == '/')
+	{
+		url.pop_back();
+	}
+	url += "/ingest/v1/entitlements/" + std::to_string(steamID);
+
+	static u64 nextRequestId = 0;
+	const u64 requestId = this->recordSubscriptionRequestId = ++nextRequestId;
+	const CPlayerSlot slot = this->player->GetPlayerSlot();
+	// Even a stalled request must not keep granting access beyond the refresh window.
+	const auto freshUntil = now + std::chrono::seconds(75);
+	auto finish = [slot, steamID, requestId, freshUntil](std::chrono::milliseconds expiresAt)
+	{
+		KZPlayer *player = g_pKZPlayerManager->ToPlayer(slot);
+		if (!player || player->profileService->recordSubscriptionRequestId != requestId)
+		{
+			return;
+		}
+		player->profileService->recordSubscriptionRequestId = 0;
+		player->profileService->recordSubscriptionExpiresAt =
+			player->IsAuthenticated() && player->GetSteamId64() == steamID ? expiresAt : std::chrono::milliseconds {};
+		player->profileService->recordSubscriptionFreshUntil = freshUntil;
+	};
+	HTTP::Request request(HTTP::Method::GET, url);
+	request.SetSensitive();
+	request.SetHeader("Authorization", std::string("Bearer ") + token);
+	request.Send(
+		[finish](HTTP::Response response)
+		{
+			Json keys;
+			std::string expiresAt;
+			// no_ads comes from both subscription tiers and is independent of the skinchanger flag.
+			if (response.status == 200 && Json(response.Body().value_or("")).Get("keys", keys) && keys.HasValue("no_ads")
+				&& keys.Get("no_ads", expiresAt))
+			{
+				finish(ParseRecordSubscriptionExpiry(expiresAt));
+				return;
+			}
+			finish({});
+		},
+		[finish]() { finish({}); });
+}
+
 void KZProfileService::RequestPersonalTag()
 {
 	// Кэш на сессию: приписку меняет админка, а не игра, и «применится по следующему заходу» —
@@ -630,6 +726,7 @@ void KZProfileService::UpdateClantag()
 void KZProfileService::OnPhysicsSimulatePost()
 {
 	this->RefreshRecordPlaytime();
+	this->RefreshRecordSubscription();
 	// Персональная приписка не ждёт очков: ставим, как только контроллер игрока готов её принять
 	// (UpdateClantag сам отсеет ещё не подключённого — тогда пробуем на следующем тике).
 	// Проверка — сравнение байта, без аллокаций и без сети: она крутится на каждом тике.

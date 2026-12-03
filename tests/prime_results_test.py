@@ -36,17 +36,17 @@ assert top.index("CanRegisterRecords()") < top.index("SubmitPB(")
 assert top.index("Record Not Registered") < top.index("MarkJumpForJumptop(")
 
 record = function("recording/kz_recording.cpp", "SCMD(kz_rpsave,")
-assert record.index("player->RequirePrimeForReplay()") < record.index("WriteCircularBufferToFileAsync")
-assert record.index("target->HasVerifiedPrime()") < record.index("WriteCircularBufferToFileAsync")
+assert record.index("player->RequireReplayAccess()") < record.index("WriteCircularBufferToFileAsync")
+assert record.index("target->CanUseReplays()") < record.index("WriteCircularBufferToFileAsync")
 
 
 for signature in ["void LoadReplay(", "void LoadReplayForRecord("]:
     playback = function("replays/commands.cpp", signature)
-    assert playback.index("RequirePrimeForReplay()") < playback.index("session::Bind(")
+    assert playback.index("RequireReplayAccess()") < playback.index("session::Bind(")
 
 for signature in ["void CybReplayDownload::RequestAndPlay(", "void CybReplayDownload::RequestAndPlayByUuid("]:
     download = function("replays/cyb_replay_download.cpp", signature)
-    assert download.index("RequirePrimeForReplay()") < download.index("req.Send(")
+    assert download.index("RequireReplayAccess()") < download.index("req.Send(")
 
 
 jump_replay = function("recording/events.cpp", "void KZRecordingService::OnJumpFinish(")
@@ -59,10 +59,18 @@ assert submission.index("this->global &= verifiedPrime") < submission.index("Sub
 assert "this->submitEligible && verifiedPrime" in submission
 
 access = function("kz_player.cpp", "bool KZPlayer::CanRegisterRecords()")
-assert "IsAuthenticated() && (this->hasPrime || this->profileService->HasRecordPlaytime())" in access
+assert "IsAuthenticated() && this->HasRecordAccess()" in access
 refresh = function("profile/kz_profile.cpp", "void KZProfileService::RefreshRecordPlaytime()")
 assert refresh.index("recordPlaytimeRequestId != requestId") < refresh.index("recordPlaytimeRequestId = 0")
 assert "qualifies && player->IsAuthenticated() && player->GetSteamId64() == steamID" in refresh
 assert 'response.status == 200 && Json(response.Body().value_or("")).Get("totalSec", totalSeconds)' in refresh
 assert "requiredSeconds = 50 * 60 * 60" in refresh
 assert "totalSeconds >= requiredSeconds" in refresh
+
+replay_access = function("kz_player.cpp", "bool KZPlayer::CanUseReplays()")
+assert "IsAuthenticated()" in replay_access
+assert "HasActiveRecordSubscription()" in replay_access
+assert "HasRecordPlaytime()" not in replay_access
+
+partial = function("savedrun/kz_partial_replay.cpp", "void KZPartialReplay::SaveOnDisconnect(")
+assert partial.index("HasRecordAccess()") < partial.index("runRecorders.end()")

@@ -31,13 +31,13 @@
 	}
 	"Record Not Registered"
 	{
-		"en"		"Record not registered. Get Prime Status in CS2 or play {green}50+{default} hours on gymstrike.net servers."
-		"ru"		"Рекорд не зарегистрирован. Приобретите прайм в CS2 или сыграйте {green}50+{default} часов на серверах gymstrike.net"
+		"en"		"Record not registered. You need Prime, a Lite or Pro subscription, or {green}50+{default} hours on GYMSTRIKE."
+		"ru"		"Рекорд не зарегистрирован. Нужен Прайм, подписка Lite или Pro либо {green}50+{default} часов на GYMSTRIKE."
 	}
-	"Replay - Prime Required"
+	"Replay - Access Required"
 	{
-		"en"		"Prime is required for replays"
-		"ru"		"Для реплеев нужен Прайм"
+		"en"		"Replays require Prime or a Lite or Pro subscription."
+		"ru"		"Для реплеев нужен Прайм или подписка Lite / Pro."
 	}
 	"Player Authenticated (Steam)"
 	{

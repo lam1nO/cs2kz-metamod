@@ -99,9 +99,12 @@ public:
 	{
 		return this->hasPrime && this->IsAuthenticated();
 	}
+	// Eligibility can still be checked during disconnect after Steam auth is cleared.
+	bool HasRecordAccess();
 	bool CanRegisterRecords();
 	bool MayRegisterRecordsBeforeRunEnd();
-	bool RequirePrimeForReplay();
+	bool CanUseReplays();
+	bool RequireReplayAccess();
 
 	virtual void OnPhysicsSimulate() override;
 	virtual void OnPhysicsSimulatePost() override;

@@ -734,7 +734,7 @@ void KZPartialReplay::SaveOnDisconnect(KZPlayer *player, const Key &key, std::st
 {
 	outPartialId.clear();
 	// На disconnect движок уже может снять аутентификацию. Ключ проверен в MakeKey.
-	if (!player->hasPrime && !player->profileService->HasRecordPlaytime())
+	if (!player->HasRecordAccess())
 	{
 		return;
 	}

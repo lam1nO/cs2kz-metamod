@@ -823,7 +823,7 @@ static bool HasLocalJumpReplay(const std::string &uuid)
 
 static_function void PlayJumpReplay(KZPlayer *player, const std::string &uuid, bool evidence = false, bool styled = false)
 {
-	if (!player->RequirePrimeForReplay())
+	if (!player->RequireReplayAccess())
 	{
 		return;
 	}

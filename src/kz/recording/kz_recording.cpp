@@ -670,7 +670,7 @@ SCMD(kz_rpsave, SCFL_REPLAY)
 		return true;
 	}
 
-	if (!player->RequirePrimeForReplay())
+	if (!player->RequireReplayAccess())
 	{
 		return true;
 	}
@@ -690,7 +690,7 @@ SCMD(kz_rpsave, SCFL_REPLAY)
 		return true;
 	}
 
-	if (!target->HasVerifiedPrime())
+	if (!target->CanUseReplays())
 	{
 		player->languageService->PrintChat(true, false, "Replay - Manual Replay Failed");
 		return true;

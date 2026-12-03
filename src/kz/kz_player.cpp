@@ -213,9 +213,14 @@ void KZPlayer::OnPlayerFullyConnect()
 	KZ::player_config::Observe(this);
 }
 
+bool KZPlayer::HasRecordAccess()
+{
+	return this->hasPrime || this->profileService->HasRecordPlaytime() || this->profileService->HasActiveRecordSubscription();
+}
+
 bool KZPlayer::CanRegisterRecords()
 {
-	return this->IsAuthenticated() && (this->hasPrime || this->profileService->HasRecordPlaytime());
+	return this->IsAuthenticated() && this->HasRecordAccess();
 }
 
 bool KZPlayer::MayRegisterRecordsBeforeRunEnd()
@@ -225,13 +230,18 @@ bool KZPlayer::MayRegisterRecordsBeforeRunEnd()
 			|| *KZOptionService::GetOptionStr("cybEmitUrl", ""));
 }
 
-bool KZPlayer::RequirePrimeForReplay()
+bool KZPlayer::CanUseReplays()
 {
-	if (this->HasVerifiedPrime())
+	return this->IsAuthenticated() && (this->hasPrime || this->profileService->HasActiveRecordSubscription());
+}
+
+bool KZPlayer::RequireReplayAccess()
+{
+	if (this->CanUseReplays())
 	{
 		return true;
 	}
-	this->languageService->PrintChat(true, false, "Replay - Prime Required");
+	this->languageService->PrintChat(true, false, "Replay - Access Required");
 	return false;
 }
 
@@ -245,6 +255,7 @@ void KZPlayer::OnAuthorized()
 	// (без него ручка платформы бессмысленна). Один запрос за сессию, см. RequestPersonalTag.
 	this->profileService->RequestPersonalTag();
 	this->profileService->RefreshRecordPlaytime();
+	this->profileService->RefreshRecordSubscription();
 	// Мост GG1 — путь ПОЗДНЕЙ аутентификации: Steam подтвердил тикет уже после входа
 	// в игру (эмит с OnPlayerActive ушёл со steamId64=0 и был пропущен). Обычный ранний
 	// auth приходит, пока клиент ещё качает карту (signon < FULL), — тогда этот вызов

@@ -338,7 +338,7 @@ namespace KZ::replaysystem::commands
 
 	void LoadReplay(KZPlayer *player, const char *uuid)
 	{
-		if (!player || !player->RequirePrimeForReplay())
+		if (!player || !player->RequireReplayAccess())
 		{
 			return;
 		}
@@ -1132,7 +1132,7 @@ namespace KZ::replaysystem::commands
 
 	void ListReplays(KZPlayer *player, const char *filter)
 	{
-		if (!player || !player->RequirePrimeForReplay())
+		if (!player || !player->RequireReplayAccess())
 		{
 			return;
 		}
@@ -1459,7 +1459,7 @@ namespace KZ::replaysystem::commands
 
 	void LoadReplayForRecord(KZPlayer *player, RecordType type, const char *courseArg, const char *modeArg)
 	{
-		if (!player || !player->RequirePrimeForReplay())
+		if (!player || !player->RequireReplayAccess())
 		{
 			return;
 		}
@@ -1568,7 +1568,7 @@ SCMD(kz_replay, SCFL_REPLAY | SCFL_HELP)
 		return true;
 	}
 
-	if (!player->RequirePrimeForReplay())
+	if (!player->RequireReplayAccess())
 	{
 		return true;
 	}

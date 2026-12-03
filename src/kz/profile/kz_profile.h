@@ -2,6 +2,8 @@
 #include "../kz.h"
 #include "cyb_rank_summary.h"
 
+#include <chrono>
+
 class KZProfileService : public KZBaseService
 {
 public:
@@ -30,6 +32,10 @@ public:
 		recordPlaytimeConfirmed = false;
 		recordPlaytimeRequestId = 0;
 		nextRecordPlaytimeRefresh = 0.0f;
+		recordSubscriptionExpiresAt = {};
+		recordSubscriptionFreshUntil = {};
+		recordSubscriptionRequestId = 0;
+		nextRecordSubscriptionRefresh = {};
 	}
 
 	char clanTag[32] {};
@@ -49,6 +55,10 @@ private:
 	bool recordPlaytimeConfirmed = false;
 	u64 recordPlaytimeRequestId = 0;
 	f32 nextRecordPlaytimeRefresh = 0.0f;
+	std::chrono::milliseconds recordSubscriptionExpiresAt {};
+	std::chrono::steady_clock::time_point recordSubscriptionFreshUntil {};
+	u64 recordSubscriptionRequestId = 0;
+	std::chrono::steady_clock::time_point nextRecordSubscriptionRefresh {};
 
 public:
 	// Персональный тег уже проставлен в этой жизни игрока. Нужен, потому что штатно тег
@@ -77,6 +87,8 @@ public:
 
 	void RequestRating();
 	void RefreshRecordPlaytime();
+	void RefreshRecordSubscription();
+	bool HasActiveRecordSubscription() const;
 	bool HasRecordPlaytime() const
 	{
 		return recordPlaytimeConfirmed;
