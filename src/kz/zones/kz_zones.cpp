@@ -54,16 +54,7 @@ struct KzSpawnedZone
 	CEntityHandle tpDest {};
 };
 
-// Родной стейдж карты (мапперский триггер) и его жёлтый контур на полу. Отдельно от spawned:
-// это не наша зона, её запись не приезжает из api и в diff не участвует.
-struct KzNativeStageHighlight
-{
-	CEntityHandle trigger;
-	CEntityHandle edges[KZ_ZONE_BOX_BOTTOM_EDGES] {};
-};
 #define KZ_ZONE_TP_DEST_PREFIX "cyb_tpdest_"
-// Потолок контуров родных стейджей: делит лимит энтити с нашими зонами.
-#define KZ_ZONE_NATIVE_STAGE_HL_MAX 32
 
 static_global struct
 {
@@ -98,8 +89,6 @@ static_global struct
 	std::vector<std::string> createdCourses;
 	// Ждём момента, когда карта будет заведена в БД, чтобы досетапить курс.
 	bool localCoursesPending;
-	// Жёлтые контуры родных стейджей карты (kz_alien_city и т.п.).
-	std::vector<KzNativeStageHighlight> nativeStageHl;
 } g_cybZones;
 
 // Завели ли МЫ курс с таким дескриптором на этой карте (определение ниже — им пользуется SpawnZone).
@@ -904,86 +893,6 @@ static_function void RemoveTpDest(KzSpawnedZone &spawned)
 	spawned.tpDest = {};
 }
 
-static_function void RemoveNativeStageHighlights(bool keepEntities)
-{
-	for (KzNativeStageHighlight &hl : g_cybZones.nativeStageHl)
-	{
-		KZ::zones::RemoveBoxEdges(hl.edges, KZ_ZONE_BOX_BOTTOM_EDGES, KZ_ZONE_HIGHLIGHT_NAME, keepEntities);
-	}
-	g_cybZones.nativeStageHl.clear();
-}
-
-// Жёлтый контур на полу у РОДНЫХ стейджей карты. Идемпотентно: живой контур живого триггера не
-// трогаем, мёртвые снимаем, недостающие дорисовываем. Погашенные платформой стейджи
-// (переопределённый курс) уже не ZONE_STAGE и в выборку не попадают.
-static_function void SyncNativeStageHighlights()
-{
-	std::vector<KZ::mapapi::NativeZoneBox> boxes;
-	KZ::mapapi::CollectNativeZoneBoxes(KZTRIGGER_ZONE_STAGE, boxes);
-
-	std::vector<KzNativeStageHighlight> kept;
-	for (KzNativeStageHighlight &hl : g_cybZones.nativeStageHl)
-	{
-		bool wanted = false;
-		for (const KZ::mapapi::NativeZoneBox &box : boxes)
-		{
-			if (box.trigger == hl.trigger)
-			{
-				wanted = true;
-				break;
-			}
-		}
-		bool edgesAlive = true;
-		for (const CEntityHandle &e : hl.edges)
-		{
-			edgesAlive = edgesAlive && e.Get() != nullptr;
-		}
-		if (wanted && edgesAlive)
-		{
-			kept.push_back(hl);
-			continue;
-		}
-		KZ::zones::RemoveBoxEdges(hl.edges, KZ_ZONE_BOX_BOTTOM_EDGES, KZ_ZONE_HIGHLIGHT_NAME);
-	}
-	g_cybZones.nativeStageHl = kept;
-
-	for (const KZ::mapapi::NativeZoneBox &box : boxes)
-	{
-		if ((i32)g_cybZones.nativeStageHl.size() >= KZ_ZONE_NATIVE_STAGE_HL_MAX)
-		{
-			break;
-		}
-		bool have = false;
-		for (const KzNativeStageHighlight &hl : g_cybZones.nativeStageHl)
-		{
-			have = have || hl.trigger == box.trigger;
-		}
-		if (have)
-		{
-			continue;
-		}
-		KzNativeStageHighlight hl {};
-		hl.trigger = box.trigger;
-		const i32 created = KZ::zones::DrawBoxEdges(box.mins, box.maxs, KZ::zones::ZoneColor(KZ_CYBER_ZONE_STAGE), KZ_ZONE_HIGHLIGHT_NAME, false,
-													KZ_ZONE_BOX_BOTTOM_EDGES, hl.edges);
-		if (created < KZ_ZONE_BOX_BOTTOM_EDGES)
-		{
-			KZ::zones::RemoveBoxEdges(hl.edges, KZ_ZONE_BOX_BOTTOM_EDGES, KZ_ZONE_HIGHLIGHT_NAME);
-			continue;
-		}
-		g_cybZones.nativeStageHl.push_back(hl);
-	}
-	// Пишем только при изменении: функция зовётся на каждом применении набора.
-	static_persist i32 s_lastTriggers = -1, s_lastDrawn = -1;
-	if ((i32)boxes.size() != s_lastTriggers || (i32)g_cybZones.nativeStageHl.size() != s_lastDrawn)
-	{
-		s_lastTriggers = (i32)boxes.size();
-		s_lastDrawn = (i32)g_cybZones.nativeStageHl.size();
-		KZ_LOG_INFO(LogChannel::MappingAPI, "[cyb] native_stage_highlight map=%s triggers=%d drawn=%d limit=%d\n", g_cybZones.mapName.c_str(),
-					s_lastTriggers, s_lastDrawn, KZ_ZONE_NATIVE_STAGE_HL_MAX);
-	}
-}
-
 static_function void DespawnAll()
 {
 	for (KzSpawnedZone &spawned : g_cybZones.spawned)
@@ -1004,16 +913,6 @@ static_function void DespawnAll()
 // Числится ли ребро постоянного слоя за какой-нибудь поставленной зоной.
 static_function bool IsKnownHighlightEdge(const CEntityHandle &handle)
 {
-	for (const KzNativeStageHighlight &hl : g_cybZones.nativeStageHl)
-	{
-		for (const CEntityHandle &e : hl.edges)
-		{
-			if (e == handle)
-			{
-				return true;
-			}
-		}
-	}
 	for (const KzSpawnedZone &spawned : g_cybZones.spawned)
 	{
 		if (!spawned.highlighted)
@@ -1486,8 +1385,7 @@ static_function void ApplyLoadedZones(const char *reason, const char *focusZoneI
 	for (size_t i = 0; i < g_cybZones.zones.size(); i++)
 	{
 		const KzCyberZoneType type = g_cybZones.zones[i].type;
-		// С 17.11 и стейджи: обязательную зону игрок обязан видеть (жёлтая, решение владельца).
-		if (type == KZ_CYBER_ZONE_START || type == KZ_CYBER_ZONE_END || type == KZ_CYBER_ZONE_STAGE)
+		if (type == KZ_CYBER_ZONE_START || type == KZ_CYBER_ZONE_END)
 		{
 			highlightOrder.push_back(i);
 		}
@@ -1647,8 +1545,6 @@ static_function void ApplyLoadedZones(const char *reason, const char *focusZoneI
 				"native_disabled=%d restored=%d highlight=%d reason=%s\n",
 				g_cybZones.mapName.c_str(), ok, (i32)g_cybZones.zones.size(), (i32)kept.size(), respawned, g_cybZones.revision, courseSource,
 				(i32)g_cybZones.courses.size(), unknownCourses, nativeDisabled, restored, highlighted, reason);
-	// Набор мог погасить или вернуть родные стейджи (переопределение курса) — контуры следом.
-	SyncNativeStageHighlights();
 
 	// Предупреждаем ТЕХ, КОГО ЗАДЕЛО, и только их. Молчаливый сброс чекпоинтов выглядит как
 	// «сервер съел прогресс» и диагностируется потом часами.
@@ -1768,8 +1664,6 @@ void KZ::zones::OnMapLoaded()
 	g_cybZones.mapGeneration++;
 	g_cybZones.worldReady = false;
 	DespawnAll();
-	// Энтити прошлой карты уже не наши — только забываем хендлы.
-	RemoveNativeStageHighlights(true);
 	g_cybZones.zones.clear();
 	g_cybZones.courses.clear();
 	g_cybZones.revision = 0;
@@ -1841,9 +1735,6 @@ void KZ::zones::OnRoundStart()
 	// Мир доделан — теперь спавн доживает до игрока.
 	g_cybZones.worldReady = true;
 	ApplyLoadedZones("round_start");
-	// Родные стейджи карты подсвечиваем и там, где наших зон нет вовсе (ApplyLoadedZones на
-	// такой карте может выйти раньше). Триггеры карты к round_start уже зарегистрированы.
-	SyncNativeStageHighlights();
 }
 
 bool KZ::zones::IsReady()
