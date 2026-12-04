@@ -23,6 +23,7 @@
 #include "sdk/steamnetworkingsockets.h"
 
 #include "kz/kz.h"
+#include "kz/anticheat/wheel_input_v1.h"
 #include "kz/mode/kz_bhop.h"
 #include "kz/beam/kz_beam.h"
 #include "kz/hud/kz_hud.h"
@@ -946,6 +947,17 @@ static KHook::Return<i32> ProcessUsercmdsPre(CCSPlayerController *controller, Pl
 {
 	VPROF_BUDGET(__func__, "CS2KZ");
 	MovementPlayer *player = playerManager->ToPlayer(controller);
+	const int slot = player->GetPlayerSlot().Get();
+	if (!paused && cmds && numcmds > 0 && numcmds <= 64 && cyb_wheel_input::Enabled(slot) &&
+		!player->IsFakeClient() && !player->IsCSTV())
+	{
+		if (auto *pawn = player->GetPlayerPawn(); pawn && pawn->IsAlive())
+		{
+			const auto serial = pawn->GetRefEHandle().ToInt();
+			for (int i = 0; i < numcmds; ++i)
+				cyb_wheel_input::Observe(slot, serial, cmds[i]);
+		}
+	}
 	player->OnProcessUsercmds(cmds, numcmds);
 	auto retValue = ProcessUsercmds.CallOriginal(controller, cmds, numcmds, paused, margin);
 	player->OnProcessUsercmdsPost(cmds, numcmds);
