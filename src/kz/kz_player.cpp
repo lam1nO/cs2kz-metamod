@@ -211,6 +211,7 @@ void KZPlayer::OnPlayerFullyConnect()
 {
 	this->anticheatService->OnPlayerFullyConnect();
 	KZ::player_config::Observe(this);
+	this->profileService->ReportRecordAccess(true);
 }
 
 bool KZPlayer::HasRecordAccess()
@@ -256,6 +257,7 @@ void KZPlayer::OnAuthorized()
 	this->profileService->RequestPersonalTag();
 	this->profileService->RefreshRecordPlaytime();
 	this->profileService->RefreshRecordSubscription();
+	this->profileService->ReportRecordAccess();
 	// Мост GG1 — путь ПОЗДНЕЙ аутентификации: Steam подтвердил тикет уже после входа
 	// в игру (эмит с OnPlayerActive ушёл со steamId64=0 и был пропущен). Обычный ранний
 	// auth приходит, пока клиент ещё качает карту (signon < FULL), — тогда этот вызов

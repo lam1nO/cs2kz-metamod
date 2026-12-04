@@ -67,6 +67,12 @@ assert 'response.status == 200 && Json(response.Body().value_or("")).Get("totalS
 assert "requiredSeconds = 50 * 60 * 60" in refresh
 assert "totalSeconds >= requiredSeconds" in refresh
 
+report = function("profile/kz_profile.cpp", "void KZProfileService::ReportRecordAccess(")
+assert "this->player->CanRegisterRecords()" in report
+assert '"/record-access-observation"' in report
+profile_tick = function("profile/kz_profile.cpp", "void KZProfileService::OnPhysicsSimulatePost()")
+assert "this->ReportRecordAccess();" in profile_tick
+
 replay_access = function("kz_player.cpp", "bool KZPlayer::CanUseReplays()")
 assert "IsAuthenticated()" in replay_access
 assert "HasActiveRecordSubscription()" in replay_access

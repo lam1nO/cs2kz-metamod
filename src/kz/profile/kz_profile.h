@@ -36,6 +36,9 @@ public:
 		recordSubscriptionFreshUntil = {};
 		recordSubscriptionRequestId = 0;
 		nextRecordSubscriptionRefresh = {};
+		lastReportedRecordAccess.reset();
+		recordAccessReportId = 0;
+		nextRecordAccessReport = {};
 	}
 
 	char clanTag[32] {};
@@ -59,6 +62,9 @@ private:
 	std::chrono::steady_clock::time_point recordSubscriptionFreshUntil {};
 	u64 recordSubscriptionRequestId = 0;
 	std::chrono::steady_clock::time_point nextRecordSubscriptionRefresh {};
+	std::optional<bool> lastReportedRecordAccess;
+	u64 recordAccessReportId = 0;
+	std::chrono::steady_clock::time_point nextRecordAccessReport {};
 
 public:
 	// Персональный тег уже проставлен в этой жизни игрока. Нужен, потому что штатно тег
@@ -88,6 +94,7 @@ public:
 	void RequestRating();
 	void RefreshRecordPlaytime();
 	void RefreshRecordSubscription();
+	void ReportRecordAccess(bool onConnect = false);
 	bool HasActiveRecordSubscription() const;
 	bool HasRecordPlaytime() const
 	{

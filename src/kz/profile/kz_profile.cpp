@@ -15,6 +15,7 @@
 
 #include <chrono>
 #include <cstdio>
+#include <cstdlib>
 #include <ctime>
 
 // Имена нужны для подсказки о следующей ступени. Текущее звание приходит из сводки сайта.
@@ -462,6 +463,72 @@ void KZProfileService::RefreshRecordSubscription()
 		[finish]() { finish({}); });
 }
 
+void KZProfileService::ReportRecordAccess(bool onConnect)
+{
+	if (!this->player->IsAuthenticated())
+	{
+		return;
+	}
+
+	const auto now = std::chrono::steady_clock::now();
+	const bool allowed = this->player->CanRegisterRecords();
+	if (!onConnect && this->lastReportedRecordAccess == allowed && now < this->nextRecordAccessReport)
+	{
+		return;
+	}
+
+	const u64 steamID = this->player->GetSteamId64();
+	const char *token = std::getenv("CS2_RECORD_ACCESS_TOKEN");
+	if (!token || !*token)
+	{
+		token = KZOptionService::GetOptionStr("cybEmitToken", "");
+	}
+	std::string url = KZOptionService::GetOptionStr("cybEmitUrl", "");
+	this->lastReportedRecordAccess = allowed;
+	this->nextRecordAccessReport = now + std::chrono::seconds(60 + static_cast<int>(RandomFloat(0.0f, 5.0f)));
+	if (!steamID || url.empty() || !token || !*token)
+	{
+		return;
+	}
+	if (url.back() == '/')
+	{
+		url.pop_back();
+	}
+	url += "/ingest/v1/players/" + std::to_string(steamID) + "/record-access-observation";
+
+	static u64 nextReportId = 0;
+	const u64 reportId = this->recordAccessReportId = ++nextReportId;
+	const auto slot = this->player->GetPlayerSlot();
+	const auto observedAt =
+		std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+	HTTP::Request request(HTTP::Method::POST, url);
+	request.SetSensitive();
+	request.SetHeader("Authorization", std::string("Bearer ") + token);
+	request.SetHeader("Content-Type", "application/json");
+	if (const char *serverId = std::getenv("CS2_INSTANCE_ID"); serverId && *serverId)
+	{
+		request.SetHeader("X-Server-Id", serverId);
+	}
+	request.SetBody(nlohmann::json{{"allowed", allowed}, {"observedAt", observedAt}}.dump());
+	auto retry = [slot, reportId]()
+	{
+		KZPlayer *player = g_pKZPlayerManager->ToPlayer(slot);
+		if (player && player->profileService->recordAccessReportId == reportId)
+		{
+			player->profileService->nextRecordAccessReport = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+		}
+	};
+	request.Send(
+		[retry](HTTP::Response response)
+		{
+			if (response.status == 0 || response.status == 429 || response.status >= 500)
+			{
+				retry();
+			}
+		},
+		retry);
+}
+
 void KZProfileService::RequestPersonalTag()
 {
 	// Кэш на сессию: приписку меняет админка, а не игра, и «применится по следующему заходу» —
@@ -727,6 +794,7 @@ void KZProfileService::OnPhysicsSimulatePost()
 {
 	this->RefreshRecordPlaytime();
 	this->RefreshRecordSubscription();
+	this->ReportRecordAccess();
 	// Персональная приписка не ждёт очков: ставим, как только контроллер игрока готов её принять
 	// (UpdateClantag сам отсеет ещё не подключённого — тогда пробуем на следующем тике).
 	// Проверка — сравнение байта, без аллокаций и без сети: она крутится на каждом тике.
